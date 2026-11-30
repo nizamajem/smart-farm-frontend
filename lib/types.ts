@@ -20,6 +20,11 @@ export interface SensorReading {
   flowOut?: number | null;
   flowOutTotal?: number | null;
   mcbPower?: number | null;
+  mcbEnergy?: number | null;
+  systemPower?: number | null;
+  systemEnergy?: number | null;
+  mcbEnergyMeter?: string | null;
+  systemEnergyMeter?: string | null;
   mcbVoltage?: number | null;
   mcbCurrent?: number | null;
   deviceName?: string;
@@ -58,7 +63,7 @@ export interface Device {
   haEntities: HaEntityMap | null;
   haRelays?: HaRelayMap | null;
   haMcbEntity?: string | null;
-  haMcbSensors?: { power?: string; energy?: string; voltage?: string; current?: string } | null;
+  haMcbSensors?: { power?: string; energy?: string; voltage?: string; current?: string; systemPower?: string; systemEnergy?: string } | null;
   ownerId: number;
   lastSeenAt: string | null;
   createdAt: string;
@@ -90,6 +95,7 @@ export interface HaRelayStatus {
 }
 
 export interface HaMcbStatus {
+  system?: { power?: {value:number;updatedAt:string|null} | null; energy?: {value:number;updatedAt:string|null} | null };
   voltage?: {value:number;updatedAt:string|null} | null;
   current?: {value:number;updatedAt:string|null} | null;
   power?: { value: number; updatedAt: string | null } | null;

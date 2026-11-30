@@ -1,6 +1,7 @@
 'use client';
 import { ChevronDown, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import ElectricityHistory from '@/components/ElectricityHistory';
 import Mascot from '@/components/Mascot';
 import { api } from '@/lib/api';
 import type { Device, SensorReading } from '@/lib/types';
@@ -9,6 +10,8 @@ const number = (n?: number | null) => n == null || !Number.isFinite(n) ? '—' :
 const dateText = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 
 export default function HistoryPage() {
+  const [view, setView] = useState('water');
+  useEffect(() => { if(new URLSearchParams(window.location.search).get('view') === 'electricity') setView('electricity'); }, []);
   const [devices, setDevices] = useState<Device[]>([]);
   const [selected, setSelected] = useState('');
   const [period, setPeriod] = useState('today');
@@ -45,18 +48,20 @@ export default function HistoryPage() {
     const group = groups.get(key) ?? []; group.push(row); groups.set(key,group);
   }
   return <>
-    <section className="farm-hero"><div><span className="farm-eyebrow">CATATAN KEBUNMU</span><h1>Riwayat semua panel</h1><p>Lihat perubahan air, dari waktu ke waktu.</p></div><Mascot scene="water" eager /></section>
+    <section className="farm-hero"><div><span className="farm-eyebrow">CATATAN KEBUNMU</span><h1>Riwayat semua panel</h1><p>Pantau air, nutrisi, dan pemakaian listrik dari waktu ke waktu.</p></div><Mascot scene="water" eager /></section>
     <section className="card farm-history-filters" aria-label="Filter riwayat">
       <label className="field">Panel<select value={selected} onChange={e => setSelected(e.target.value)}><option value="">Semua panel</option>{devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       <label className="field">Periode<select value={period} onChange={e => setPeriod(e.target.value)}><option value="today">Hari ini</option><option value="week">7 hari</option><option value="date">Pilih tanggal</option></select></label>
       {period === 'date' ? <label className="field">Tanggal<input type="date" value={date} max={dateText(new Date())} required onChange={e => { if (e.target.value) setDate(e.target.value); }} /></label> : <button className="btn" onClick={() => fetchRows()} disabled={busy}><RefreshCw size={18} />Perbarui</button>}
     </section>
+    <div className="farm-electric-tabs" role="group" aria-label="Jenis riwayat"><button className="btn" aria-pressed={view==='water'} onClick={()=>setView('water')}>Air dan nutrisi</button><button className="btn" aria-pressed={view==='electricity'} onClick={()=>setView('electricity')}>Pemakaian listrik</button></div>
+    {view==='electricity' && !busy && !error && <ElectricityHistory rows={rows}/>}
     {error && <div className="alert error" role="alert">{error}<button className="btn" disabled={busy} onClick={() => fetchRows()}>Coba lagi</button></div>}
-    {!busy && !error && !rows.length && <div className="card farm-empty"><Mascot scene="water" /><h2>Belum ada pembacaan</h2><span className="muted">Coba periode lain.</span></div>}
+    {view==='water' && !busy && !error && !rows.length && <div className="card farm-empty"><Mascot scene="water" /><h2>Belum ada pembacaan</h2><span className="muted">Coba periode lain.</span></div>}
     {busy && !rows.length && <div className="card muted" role="status">Memuat riwayat...</div>}
-    {!!rows.length && <><div className="section-title"><h2>Terbaru tiap jam</h2><span className="muted small">Ketuk kartu untuk detail</span></div><div className="farm-history-grid">{[...groups.entries()].map(([key, group]) => {
+    {view==='water' && !!rows.length && <><div className="section-title"><h2>Terbaru tiap jam</h2><span className="muted small">Ketuk kartu untuk detail</span></div><div className="farm-history-grid">{[...groups.entries()].map(([key, group]) => {
       const latest = group[0], deviceName = latest.deviceName ?? devices.find(d => d.id === latest.deviceId)?.name ?? `Panel ${latest.deviceId}`;
-      return <details className="farm-history-card" key={key}><summary><div className="farm-history-head"><strong>{deviceName}</strong><time dateTime={latest.createdAt}>{new Date(latest.createdAt).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</time></div><div className="farm-history-values"><div><span>pH Air</span><strong>{number(latest.ph)}</strong></div><div><span>TDS</span><strong>{number(latest.tds)} <small>ppm</small></strong></div><ChevronDown size={20} /></div></summary><div className="farm-history-detail">{group.map(row => <div key={row.id}><small>{new Date(row.createdAt).toLocaleTimeString('id-ID')}</small><p>Suhu {number(row.temperature)} °C · Udara {number(row.humidity)}% · Cahaya {number(row.lightLux)} lux</p><p>pH {number(row.ph)} · TDS {number(row.tds)} ppm · EC {number(row.conductivity)} µS/cm</p><p>Debit keluar {number(row.flowOut)} L/menit | Terpakai {number(row.flowOutTotal)} liter</p><p>Listrik {number(row.mcbPower)} W | {number(row.mcbVoltage)} V | {number(row.mcbCurrent)} A</p></div>)}</div></details>;
+      return <details className="farm-history-card" key={key}><summary><div className="farm-history-head"><strong>{deviceName}</strong><time dateTime={latest.createdAt}>{new Date(latest.createdAt).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</time></div><div className="farm-history-values"><div><span>pH Air</span><strong>{number(latest.ph)}</strong></div><div><span>TDS</span><strong>{number(latest.tds)} <small>ppm</small></strong></div><ChevronDown size={20} /></div></summary><div className="farm-history-detail">{group.map(row => <div key={row.id}><small>{new Date(row.createdAt).toLocaleTimeString('id-ID')}</small><p>Suhu {number(row.temperature)} °C · Udara {number(row.humidity)}% · Cahaya {number(row.lightLux)} lux</p><p>pH {number(row.ph)} · TDS {number(row.tds)} ppm · EC {number(row.conductivity)} µS/cm</p><p>Debit keluar {number(row.flowOut)} L/menit | Terpakai {number(row.flowOutTotal)} liter</p><p>Blower: {number(row.mcbPower)} W | Meter {number(row.mcbEnergy)} kWh</p><p>Sistem: {number(row.systemPower)} W | Meter {number(row.systemEnergy)} kWh</p></div>)}</div></details>;
     })}</div></>}
     {hasMore && <button className="btn" disabled={busy} style={{marginTop:20}} onClick={() => fetchRows(true)}>{busy ? 'Memuat...' : 'Muat data lebih lama'}</button>}
   </>;

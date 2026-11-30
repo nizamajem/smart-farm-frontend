@@ -16,19 +16,21 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
   const [config,setConfig] = useState<Config>(normalized(device.accessories));
   const [status,setStatus] = useState<AccessoryStatus|null>(null);
   const [entities,setEntities] = useState<HaState[]>([]);
+  const [loadingEntities,setLoadingEntities] = useState(false);
+  const entityGeneration = useRef(0);
   const [busy,setBusy] = useState(false), [message,setMessage] = useState('');
   const generation = useRef(0), pending = useRef(false);
   useEffect(() => {
-    setConfig(normalized(device.accessories)); setStatus(null);setMessage('');
+    setConfig(normalized(device.accessories)); setStatus(null);setMessage('');setEntities([]);setLoadingEntities(false);++entityGeneration.current;
     async function load() {
       if (pending.current) return;
       const version = ++generation.current;
       try { const s = await api.accessoryStatus(device.id); if (version === generation.current) setStatus(s); }
       catch { if (version === generation.current) setStatus(null); }
     }
-    if(settingsOnly) return;
+    if(settingsOnly) return () => {++entityGeneration.current;};
     load(); const timer=setInterval(load,10000);
-    return () => {clearInterval(timer); ++generation.current;};
+    return () => {clearInterval(timer); ++generation.current; ++entityGeneration.current;};
   },[device.id,settingsOnly]);
   async function command(key:string,on:boolean) {
     if(pending.current) return;
@@ -43,10 +45,25 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
     catch(e) {if(version===generation.current)setMessage((e as Error).message);}
     finally {pending.current=false;setBusy(false);}
   }
+  async function refreshEntities() {
+    const version=++entityGeneration.current;
+    setLoadingEntities(true);
+    try {
+      const next=await api.haStates('');
+      if(version===entityGeneration.current){setEntities([...next].sort((a,b)=>a.entity_id.localeCompare(b.entity_id)));setMessage('Daftar entity diperbarui.');}
+    } catch {
+      if(version===entityGeneration.current)setMessage('Daftar entity belum bisa dimuat. Anda bisa mengetik ID entity langsung. Pastikan Home Assistant yang terhubung sama dengan perangkat Anda.');
+    } finally {if(version===entityGeneration.current)setLoadingEntities(false);}
+  }
   function fields(p:AccessoryMapping,keys:[keyof AccessoryMapping,string][],update:(p:AccessoryMapping)=>void) {
     return <div className="card" style={{padding:14}}><label className="field">Nama<input maxLength={80} value={p.name} disabled={busy} onChange={e=>update({...p,name:e.target.value})}/></label>{keys.map(([key,label])=>{
       const options=entities.filter(e=>key==='entity'?e.entity_id.startsWith('switch.'):key==='status'?/^(sensor|binary_sensor)\./.test(e.entity_id):e.entity_id.startsWith('sensor.'));
-      return <label className="field" key={key}>{label}<select value={p[key]||''} disabled={busy} onChange={e=>update({...p,[key]:e.target.value})}><option value="">Belum dihubungkan</option>{p[key]&&!options.some(e=>e.entity_id===p[key])&&<option value={p[key]}>{p[key]}</option>}{options.map(e=><option key={e.entity_id} value={e.entity_id}>{e.attributes.friendly_name||e.entity_id} · {e.entity_id}</option>)}</select></label>;
+      const pattern=key==='entity'?'switch\\.[a-z0-9_]+':key==='status'?'(sensor|binary_sensor)\\.[a-z0-9_]+':'sensor\\.[a-z0-9_]+';
+      return <div key={key}>
+        <label className="field">{label}<select value={p[key]||''} disabled={busy} onChange={e=>update({...p,[key]:e.target.value})}><option value="">Belum dihubungkan</option>{p[key]&&!options.some(e=>e.entity_id===p[key])&&<option value={p[key]}>{p[key]} (ID manual / belum ada di daftar)</option>}{options.map(e=><option key={e.entity_id} value={e.entity_id}>{e.attributes.friendly_name||e.entity_id} - {e.entity_id}</option>)}</select></label>
+        <label className="field">ID entity manual - {p.name}<input aria-label={`ID entity ${p.name} ${key}`} value={p[key]||''} disabled={busy} autoCapitalize="none" autoCorrect="off" spellCheck={false} pattern={pattern} placeholder={key==='entity'?'switch.nama_perangkat':'sensor.nama_sensor'} onChange={e=>update({...p,[key]:e.target.value.trim()})}/></label>
+        <span className="hint">{options.length} entity sesuai tersedia. Pilih dari daftar atau tempel ID entity Home Assistant. Menyimpan pemetaan tidak menyalakan alat.</span>
+      </div>;
     })}</div>;
   }
   const controls = status ? [...status.plugs,status.valve,...(status.curtain?[status.curtain]:[])] : [...config.plugs.map((p,i)=>({...p,key:`plug${i+1}`,state:null})),{...config.valve,key:'valve',state:null},{...config.curtain!,key:'curtain',state:null}];
@@ -55,7 +72,7 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
     <div className="farm-control-grid" style={{marginTop:12}}>{config.soils.map((s,i)=><article className="card" key={i} style={{padding:16}}><strong>{s.name}</strong><div>Kelembapan: {value(status?.soils[i]?.moisture)}</div><div>Suhu: {value(status?.soils[i]?.temperature)}</div></article>)}</div>
     </>}
     {message&&<p role="status">{message}</p>}
-    {settingsOnly&&user?.role==='admin'&&<details style={{marginTop:16}} onToggle={async e=>{if(e.currentTarget.open){try{setEntities(await api.haStates(''));}catch{setMessage('Daftar entity belum tersedia. Coba buka pengaturan lagi.');}}}}><summary>Pengaturan pompa, tirai, tandon, dan sensor tanah</summary><div className="simple-mix-form" style={{marginTop:12}}>{config.plugs.map((p,i)=><div key={i}><h4>{i===0?'Pompa Air Utama · Smart Plug 1':'Pompa Sirkulasi · Smart Plug 2'}</h4>{fields(p,[['entity','Entity ON/OFF']],next=>setConfig({...config,plugs:config.plugs.map((v,j)=>j===i?next:v)}))}</div>)}<h4>Katup Air Tandon · Smart Valve</h4>{fields(config.valve,[['entity','Entity ON/OFF Smart Valve']],valve=>setConfig({...config,valve}))}<h4>Tirai GH · Relay ESP</h4>{fields(config.curtain || {name:'Tirai GH'},[['entity','Entity relay ESP untuk buka/tutup tirai']],curtain=>setConfig({...config,curtain}))}
+    {settingsOnly&&user?.role==='admin'&&<details style={{marginTop:16}} onToggle={e=>{if(e.currentTarget.open)void refreshEntities();}}><summary>Pengaturan pompa, tirai, tandon, dan sensor tanah</summary><div className="simple-mix-form" style={{marginTop:12}}><button type="button" className="btn" disabled={busy||loadingEntities} onClick={refreshEntities}>{loadingEntities?'Memuat entity...':'Muat ulang entity Home Assistant'}</button>{config.plugs.map((p,i)=><div key={i}><h4>{i===0?'Pompa Air Utama · Smart Plug 1':'Pompa Sirkulasi · Smart Plug 2'}</h4>{fields(p,[['entity','Entity ON/OFF']],next=>setConfig({...config,plugs:config.plugs.map((v,j)=>j===i?next:v)}))}</div>)}<h4>Katup Air Tandon · Smart Valve</h4>{fields(config.valve,[['entity','Entity ON/OFF Smart Valve']],valve=>setConfig({...config,valve}))}<h4>Tirai GH · Relay ESP</h4>{fields(config.curtain || {name:'Tirai GH'},[['entity','Entity relay ESP untuk buka/tutup tirai']],curtain=>setConfig({...config,curtain}))}
       <p className="muted">Tirai: ON = buka, OFF = tutup. Pilih relay tirai terpisah dari relay pompa nutrisi.</p>
       <h4>Cek Level Air · Tiga Tandon</h4>
       {config.tanks!.map((tank,i)=>{
