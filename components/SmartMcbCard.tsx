@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import Switch from './Switch';
+import AutomaticBlower from './AutomaticBlower';
 import type { Device, HaMcbStatus, HaState } from '@/lib/types';
 
 export default function SmartMcbCard({ device, settingsOnly = false, onSaved }: { device: Device; settingsOnly?: boolean; onSaved?: () => void }) {
@@ -16,6 +17,7 @@ export default function SmartMcbCard({ device, settingsOnly = false, onSaved }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [automationRevision, setAutomationRevision] = useState(0);
   const [sensorEntities, setSensorEntities] = useState<HaState[]>([]);
   const [powerEntity, setPowerEntity] = useState(device.haMcbSensors?.power || '');
   const [energyEntity, setEnergyEntity] = useState(device.haMcbSensors?.energy || '');
@@ -64,7 +66,7 @@ export default function SmartMcbCard({ device, settingsOnly = false, onSaved }: 
     setBusy(true); ++generation.current; setError(''); setMessage('');
     try { setStatus(await api.commandHaMcb(device.id, action));  }
     catch (e) { setStatus(null); setError((e as Error).message); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setAutomationRevision(value => value + 1); }
   }
   const available = status?.state === 'on' || status?.state === 'off';
   const label = busy ? 'Memproses…' : !entity ? 'Belum terhubung' : status?.state === 'on' ? 'Menyala' : status?.state === 'off' ? 'Mati' : 'Tidak tersedia';
@@ -72,6 +74,7 @@ export default function SmartMcbCard({ device, settingsOnly = false, onSaved }: 
     {!settingsOnly && <><div className="farm-mcb-row"><span className="smart-mcb-icon"><Zap size={25} /></span><div><h3>Blower / Kipas GH</h3><small role="status">{busy ? 'Memproses...' : available ? status?.state === 'on' ? 'ON' : 'OFF' : 'Tidak tersedia'}</small></div><Switch label="Smart MCB" checked={status?.state === 'on'} disabled={busy || !available} onChange={on => command(on ? 'ON' : 'OFF')} />{!available && <button className="icon-btn" disabled={busy} onClick={refresh} aria-label="Perbarui status MCB"><RefreshCw size={18} /></button>}</div>
     <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8,marginTop:12}}>{([['power','Daya blower','W'],['energy','Energi total','kWh'],['voltage','Tegangan','V'],['current','Arus','A']] as const).map(([key,title,unit])=><div key={key}><small className="muted">{title}</small><div><strong>{status?.[key]?.value?.toLocaleString('id-ID', { maximumFractionDigits: 3 }) ?? '\u2014'}</strong> {unit}</div></div>)}</div>
     <div style={{borderTop:'1px solid var(--border)',marginTop:12,paddingTop:12}}><h4 style={{margin:'0 0 8px'}}>Listrik sistem</h4><div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}><div><small className="muted">Daya sistem</small><div><strong>{status?.system?.power?.value?.toLocaleString('id-ID') ?? '--'}</strong> W</div></div><div><small className="muted">Energi total sistem</small><div><strong>{status?.system?.energy?.value?.toLocaleString('id-ID', {maximumFractionDigits:3}) ?? '--'}</strong> kWh</div></div></div><a href="/history?view=electricity">Lihat riwayat dan detail listrik</a></div>
+    <AutomaticBlower key={device.id} deviceId={device.id} refreshKey={automationRevision}/>
     </>}
     {message && <small role="status">{message}</small>}
     {error && <small role="alert">{error}</small>}

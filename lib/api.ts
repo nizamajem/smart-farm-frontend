@@ -101,6 +101,8 @@ function uploadRelease(
 }
 
 export const api = {
+  blowerAutomation: (id: number) => request<import('./types').BlowerStatus>(`/devices/${id}/blower`),
+  saveBlowerAutomation: (id: number, config: import('./types').BlowerConfig) => request<import('./types').BlowerStatus>(`/devices/${id}/blower`, {method: 'PUT', body: JSON.stringify(config)}),
   automaticNutrients: (id:number) => request<import('./types').AutomaticStatus>(`/devices/${id}/nutrients/automatic`),
   saveAutomaticNutrients: (id:number,config:import('./types').AutomaticConfig) => request<import('./types').AutomaticStatus>(`/devices/${id}/nutrients/automatic`,{method:'PUT',body:JSON.stringify(config)}),
   accessoryStatus: (id:number) => request<import('./types').AccessoryStatus>(`/devices/${id}/accessories`),
