@@ -51,9 +51,10 @@ export interface TankMapping { key: 'main' | 'a' | 'b'; entity: string; mode: 'p
 export interface TankStatus extends AccessoryValue { key: 'main' | 'a' | 'b'; name: string; percent: number | null }
 export interface PanelAccessories { curtain?: AccessoryMapping; tanks?: TankMapping[]; plugs: AccessoryMapping[]; valve: AccessoryMapping; level: AccessoryMapping; soils: AccessoryMapping[] }
 export interface AccessoryValue { entityId: string | null; state: string | null; value: number | null; unit: string | null; updatedAt: string | null }
-export interface AccessoryStatus { curtain?: AccessoryValue & {key:string;name:string}; tanks?: TankStatus[]; plugs: (AccessoryValue & {key:string;name:string})[]; valve: AccessoryValue & {key:string;name:string}; level: {name:string;status:AccessoryValue;depth:AccessoryValue}; soils: {name:string;moisture:AccessoryValue;temperature:AccessoryValue}[] }
+export interface AccessoryStatus { growingMedium?: 'hydroponic' | 'soil'; curtain?: AccessoryValue & {key:string;name:string}; tanks?: TankStatus[]; plugs: (AccessoryValue & {key:string;name:string})[]; valve: AccessoryValue & {key:string;name:string}; level: {name:string;status:AccessoryValue;depth:AccessoryValue}; soils: {name:string;moisture:AccessoryValue;temperature:AccessoryValue}[] }
 
 export interface Device {
+  growingMedium?: 'hydroponic' | 'soil';
   accessories?: PanelAccessories | null;
   id: number;
   name: string;
@@ -70,6 +71,13 @@ export interface Device {
   online: boolean;
   latestReading: SensorReading | null;
 }
+
+export interface IrrigationConfig {
+  enabled: boolean;
+  timeZone: 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura';
+  sessions: {start:string;durationMinutes:number}[];
+}
+export interface IrrigationStatus {config:IrrigationConfig;state:{message:string;state?:string;checkedAt?:string;stopPending?:boolean}}
 
 export interface RelayCommand {
   id: number;

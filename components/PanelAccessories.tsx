@@ -13,6 +13,7 @@ const value = (v?:AccessoryValue) => v?.value != null ? `${v.value.toLocaleStrin
 
 export default function PanelAccessories({device,settingsOnly=false,onSaved}:{device:Device;settingsOnly?:boolean;onSaved?:()=>void}) {
   const {user} = useAuth();
+  const soil = device.growingMedium === 'soil';
   const [config,setConfig] = useState<Config>(normalized(device.accessories));
   const [status,setStatus] = useState<AccessoryStatus|null>(null);
   const [entities,setEntities] = useState<HaState[]>([]);
@@ -67,15 +68,17 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
     })}</div>;
   }
   const controls = status ? [...status.plugs,status.valve,...(status.curtain?[status.curtain]:[])] : [...config.plugs.map((p,i)=>({...p,key:`plug${i+1}`,state:null})),{...config.valve,key:'valve',state:null},{...config.curtain!,key:'curtain',state:null}];
-  return <section aria-label="Perlengkapan panel" style={{marginTop:16}}><h3>Parameter Kontrol & Monitoring Aplikasi</h3>{!settingsOnly && <><div className="farm-control-grid">{controls.map(p=><article className="card" key={p.key} style={{padding:16,display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}><div><strong>{p.name}</strong><div className="muted small">{p.state==='on'?'ON':p.state==='off'?'OFF':'Tidak tersedia'}</div></div><Switch label={p.name} checked={p.state==='on'} disabled={busy||!['on','off'].includes(p.state||'')} onChange={on=>command(p.key,on)}/></article>)}</div>
+  return <section aria-label="Perlengkapan panel" style={{marginTop:16}}><h3>Parameter Kontrol & Monitoring Aplikasi</h3>{!settingsOnly && <><div className="farm-control-grid">{controls.filter(p=>!soil || ['plug1','valve'].includes(p.key)).map(p=><article className="card" key={p.key} style={{padding:16,display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}><div><strong>{soil && p.key==='plug1'?'Pompa Penyiraman':soil && p.key==='valve'?'Smart Valve - Isi Air':p.name}</strong><div className="muted small">{p.state==='on'?'ON':p.state==='off'?'OFF':'Tidak tersedia'}</div></div><Switch label={p.name} checked={p.state==='on'} disabled={busy||!['on','off'].includes(p.state||'')} onChange={on=>command(p.key,on)}/></article>)}</div>
+    {soil && <article className="card" style={{padding:16,marginTop:12}}><strong>Level Tandon Utama</strong><p>{status?.tanks?.find(t=>t.key==='main')?.percent == null ? 'Tidak tersedia' : `${status.tanks.find(t=>t.key==='main')!.percent!.toLocaleString('id-ID')}%`}</p></article>}
     <Link className="btn" style={{marginTop:12}} href={`/devices/${device.id}/tanks`}>Cek Level Air</Link>
-    <div className="farm-control-grid" style={{marginTop:12}}>{config.soils.map((s,i)=><article className="card" key={i} style={{padding:16}}><strong>{s.name}</strong><div>Kelembapan: {value(status?.soils[i]?.moisture)}</div><div>Suhu: {value(status?.soils[i]?.temperature)}</div></article>)}</div>
+    <div className="farm-control-grid" style={{marginTop:12}}>{!soil && config.soils.map((s,i)=><article className="card" key={i} style={{padding:16}}><strong>{s.name}</strong><div>Kelembapan: {value(status?.soils[i]?.moisture)}</div><div>Suhu: {value(status?.soils[i]?.temperature)}</div></article>)}</div>
     </>}
     {message&&<p role="status">{message}</p>}
-    {settingsOnly&&user?.role==='admin'&&<details style={{marginTop:16}} onToggle={e=>{if(e.currentTarget.open)void refreshEntities();}}><summary>Pengaturan pompa, tirai, tandon, dan sensor tanah</summary><div className="simple-mix-form" style={{marginTop:12}}><button type="button" className="btn" disabled={busy||loadingEntities} onClick={refreshEntities}>{loadingEntities?'Memuat entity...':'Muat ulang entity Home Assistant'}</button>{config.plugs.map((p,i)=><div key={i}><h4>{i===0?'Pompa Air Utama · Smart Plug 1':'Pompa Sirkulasi · Smart Plug 2'}</h4>{fields(p,[['entity','Entity ON/OFF']],next=>setConfig({...config,plugs:config.plugs.map((v,j)=>j===i?next:v)}))}</div>)}<h4>Katup Air Tandon · Smart Valve</h4>{fields(config.valve,[['entity','Entity ON/OFF Smart Valve']],valve=>setConfig({...config,valve}))}<h4>Tirai GH · Relay ESP</h4>{fields(config.curtain || {name:'Tirai GH'},[['entity','Entity relay ESP untuk buka/tutup tirai']],curtain=>setConfig({...config,curtain}))}
-      <p className="muted">Tirai: ON = buka, OFF = tutup. Pilih relay tirai terpisah dari relay pompa nutrisi.</p>
-      <h4>Cek Level Air · Tiga Tandon</h4>
+    {settingsOnly&&user?.role==='admin'&&<details style={{marginTop:16}} onToggle={e=>{if(e.currentTarget.open)void refreshEntities();}}><summary>Pengaturan pompa, tirai, tandon, dan sensor tanah</summary><div className="simple-mix-form" style={{marginTop:12}}><button type="button" className="btn" disabled={busy||loadingEntities} onClick={refreshEntities}>{loadingEntities?'Memuat entity...':'Muat ulang entity Home Assistant'}</button>{config.plugs.map((p,i)=>soil && i!==0 ? null : <div key={i}><h4>{i===0?'Pompa Air Utama · Smart Plug 1':'Pompa Sirkulasi · Smart Plug 2'}</h4>{fields(p,[['entity','Entity ON/OFF']],next=>setConfig({...config,plugs:config.plugs.map((v,j)=>j===i?next:v)}))}</div>)}<h4>Katup Air Tandon · Smart Valve</h4>{fields(config.valve,[['entity','Entity ON/OFF Smart Valve']],valve=>setConfig({...config,valve}))}{!soil && <><h4>Tirai GH · Relay ESP</h4>{fields(config.curtain || {name:'Tirai GH'},[['entity','Entity relay ESP untuk buka/tutup tirai']],curtain=>setConfig({...config,curtain}))}
+      <p className="muted">Tirai: ON = buka, OFF = tutup. Pilih relay tirai terpisah dari relay pompa nutrisi.</p></>}
+      <h4>{soil?'Level Tandon Utama':'Cek Level Air - Tiga Tandon'}</h4>
       {config.tanks!.map((tank,i)=>{
+        if(soil && tank.key !== 'main') return null;
         const update = (patch: Partial<typeof tank>) => setConfig({...config,tanks:config.tanks!.map((v,j)=>j===i?{...v,...patch}:v)});
         return <div className="card" style={{padding:14}} key={tank.key}>
           <h4>{tankNames[tank.key]}</h4>

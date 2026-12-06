@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {api} from '@/lib/api';
 import type {AutomaticConfig,AutomaticStatus} from '@/lib/types';
-const defaults:AutomaticConfig={enabled:false,ppmEnabled:true,phEnabled:true,targetPpm:800,targetPh:6,ppmTolerance:20,phTolerance:0.1,abDoseLiters:1,phDoseMl:1,settleSeconds:300,maxCycles:5,ppmMin:800,ppmMax:1000,phMin:5.8,phMax:6.5,fromDay:0,toDay:65,stages:[]};
+const defaults:AutomaticConfig={enabled:false,ppmEnabled:true,phEnabled:true,targetPpm:800,targetPh:6,ppmTolerance:20,phTolerance:0.1,abDoseLiters:1,phDoseMl:1,settleSeconds:60,maxCycles:100,ppmMin:800,ppmMax:1000,phMin:5.8,phMax:6.5,stages:[]};
 export default function AutomaticNutrients({deviceId}:{deviceId:number}) {
   const [draft,setDraft]=useState(defaults),[live,setLive]=useState<AutomaticStatus|null>(null);
   const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[message,setMessage]=useState('');
@@ -12,17 +12,27 @@ export default function AutomaticNutrients({deviceId}:{deviceId:number}) {
     load();
     const timer=setInterval(load,10000);return()=>{active=false;clearInterval(timer);};
   },[deviceId]);
-  async function save(enabled:boolean){setBusy(true);setMessage('');try{const data=await api.saveAutomaticNutrients(deviceId,{...(live?.config?.enabled?live.config:draft),enabled});setDraft(data.config||defaults);setLive(data);setMessage(enabled?'Otomatis aktif.':'Pengaturan tersimpan, otomatis nonaktif.');}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
-  const fields:[keyof AutomaticConfig,string][]=[['ppmMin','PPM minimum'],['ppmMax','PPM maksimum'],['phMin','pH minimum'],['phMax','pH maksimum'],['fromDay','HST mulai'],['toDay','HST akhir'],['abDoseLiters','Dosis A+B per siklus: setara liter pada resep'],['phDoseMl','Dosis pH per siklus (ml)'],['settleSeconds','Jeda pencampuran (detik, minimal 60)'],['maxCycles','Batas siklus sebelum jeda']];
-  return <details className="card" style={{padding:16,marginBottom:16}}><summary>Otomatis PPM, pH & HST · {live?.config?.enabled?'Aktif':'Nonaktif'}</summary><p>Pompa Sirkulasi wajib ON. PPM di bawah titik tengah min-maks memulai dosis A+B bertahap. pH UP atau pH DOWN mengarahkan pH ke titik tengah min-maks. Setiap dosis diikuti jeda pencampuran dan pembacaan baru. PPM tinggi tidak diencerkan otomatis.</p><p role="status">{live?.state?.message} {live?.hst!=null?`HST ${live.hst}.`:''} {live?.targets?`Target saat ini ${live.targets.ppmMin} - ${live.targets.ppmMax} ppm / pH ${live.targets.phMin} - ${live.targets.phMax}.`:''}</p>
-    <fieldset disabled={busy||!ready||!!live?.config?.enabled}><legend>Pengaturan otomatis</legend>
-    <label><input type="checkbox" checked={draft.ppmEnabled} onChange={e=>setDraft({...draft,ppmEnabled:e.target.checked})}/> Jaga PPM</label> <label><input type="checkbox" checked={draft.phEnabled} onChange={e=>setDraft({...draft,phEnabled:e.target.checked})}/> Jaga pH</label>
-    <div className="form-grid">{fields.map(([key,label])=><label className="field" key={key}>{label}<input type="number" step="any" value={Number(draft[key])} onChange={e=>setDraft({...draft,[key]:Number(e.target.value)})}/></label>)}<label className="field">Tanggal tanam (HST 0)<input type="date" value={draft.plantedOn||''} onChange={e=>setDraft({...draft,plantedOn:e.target.value||undefined})}/></label></div>
-    <h3>Target berdasarkan HST</h3><p className="muted">Isi target sesuai tanaman Anda. Jika tabel diisi, otomatis memakai tahap HST saat ini. HST tanpa tahap dan HST setelah hari akhir akan menjeda otomatis. Tanpa tabel, rentang dasar digunakan.</p>
-    {(draft.stages||[]).map((stage,i)=><div className="form-grid" key={i}>{([['fromDay','HST mulai'],['toDay','HST sampai'],['ppmMin','PPM minimum'],['ppmMax','PPM maksimum'],['phMin','pH minimum'],['phMax','pH maksimum']] as const).map(([key,label])=><label className="field" key={key}>{label}<input type="number" step={key==='phMin'||key==='phMax'?'0.01':'1'} value={stage[key]} onChange={e=>setDraft({...draft,stages:draft.stages!.map((s,j)=>i===j?{...s,[key]:Number(e.target.value)}:s)})}/></label>)}<button className="btn" onClick={()=>setDraft({...draft,stages:draft.stages!.filter((_,j)=>i!==j)})}>Hapus tahap</button></div>)}
-    <button className="btn" onClick={()=>setDraft({...draft,stages:[...(draft.stages||[]),{fromDay:(draft.stages?.at(-1)?.toDay??-1)+1,toDay:(draft.stages?.at(-1)?.toDay??-1)+8,targetPpm:draft.targetPpm,targetPh:draft.targetPh,ppmMin:draft.ppmMin,ppmMax:draft.ppmMax,phMin:draft.phMin,phMax:draft.phMax}]})}>Tambah tahap HST</button>
-    </fieldset>
-    <h3>Riwayat Pengaturan</h3>{(live?.history||[]).slice(0,10).map((entry,i)=><article className="card" style={{padding:12,marginTop:8}} key={`${entry.savedAt}:${i}`}><strong>{entry.recipe?.crop||'Tanaman'} / HST {entry.config.fromDay??0} - {entry.config.toDay??'akhir'}</strong><p className="muted small">PPM {entry.config.ppmMin} - {entry.config.ppmMax} / pH {entry.config.phMin} - {entry.config.phMax} / {new Date(entry.savedAt).toLocaleString('id-ID')}</p></article>)}
-    {message&&<p role="status">{message}</p>}<div className="actions-row">{live?.config?.enabled?<button className="btn" disabled={busy||!ready} onClick={()=>save(false)}>Matikan otomatis</button>:<><button className="btn" disabled={busy||!ready} onClick={()=>save(false)}>Simpan nonaktif</button><button className="btn primary" disabled={busy||!ready} onClick={()=>save(true)}>Simpan & Aktifkan Otomatis</button></>}</div><p className="muted small">Kalibrasi pompa terlebih dahulu. Dosis mengikuti resep dan hasil kalibrasi. Data sensor lebih dari 2 menit, kegagalan alat, batas siklus, dan restart server menjeda otomatis.</p>
-  </details>;
+  async function save(enabled:boolean){setBusy(true);setMessage('');try{const data=await api.saveAutomaticNutrients(deviceId,{...(enabled || !live?.config?.enabled ? draft : live.config),enabled,ppmEnabled:true,phEnabled:true,stages:[],plantedOn:undefined,fromDay:undefined,toDay:undefined,settleSeconds:60,maxCycles:100});setDraft(data.config||defaults);setLive(data);setMessage(enabled?'Otomatis aktif.':'Pengaturan tersimpan, otomatis nonaktif.');}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
+  const fields = [
+    ['ppmMin','Min Target TDS (ppm)',1,10000],
+    ['ppmMax','Max Target TDS (ppm)',1,10000],
+    ['phMin','Min Target pH',0.01,13.99],
+    ['phMax','Max Target pH',0.01,13.99],
+  ] as const;
+  return <section className="card" style={{padding:16,marginBottom:16}}>
+    <h3>Campur Nutrisi</h3>
+    <form onSubmit={e=>{e.preventDefault();void save(!!live?.config?.enabled);}}>
+      <fieldset disabled={busy||!ready}>
+        <legend>Target air</legend>
+        <div className="form-grid">{fields.map(([key,label,min,max])=><label className="field" key={key}>
+          {label}<input type="number" required min={min} max={max} step="any" value={draft[key]??''}
+            onChange={e=>setDraft({...draft,[key]:Number(e.target.value)})}/>
+        </label>)}</div>
+        <label><input type="checkbox" role="switch" checked={!!live?.config?.enabled}
+          onChange={e=>void save(e.target.checked)}/> Mode Otomatis</label>
+      </fieldset>
+      <p role="status">{message||live?.state?.message}</p>
+      <button type="submit" className="btn primary" disabled={busy||!ready}>{busy?'Menyimpan...':'Simpan Pengaturan'}</button>
+    </form>
+  </section>;
 }

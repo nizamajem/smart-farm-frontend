@@ -42,6 +42,7 @@ export default function DeviceDetailPage() {
   const [commands, setCommands] = useState<RelayCommand[]>([]);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('nutrients');
+  const activeTab = device?.growingMedium === 'soil' && tab === 'nutrients' ? 'control' : tab;
   const [relayStates, setRelayStates] = useState<HaRelayStatus[]>([]);
   const [relayError, setRelayError] = useState('');
   const relayMap = JSON.stringify(device?.haRelays || {});
@@ -109,17 +110,17 @@ export default function DeviceDetailPage() {
       {error && <div className="alert error" style={{ marginBottom: 16 }}>{error}</div>}
 
       <div className="tabs" role="tablist">
-        {TABS.map(({ id: t, label, Icon }) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+        {TABS.filter(t => device.growingMedium !== 'soil' || t.id !== 'nutrients').map(({ id: t, label, Icon }) => (
+          <button key={t} role="tab" aria-selected={activeTab === t} className={activeTab === t ? 'active' : ''} onClick={() => setTab(t)}>
             <Icon size={16} />
             {label}
           </button>
         ))}
       </div>
 
-      {tab === 'nutrients' && <NutrientPanel key={device.id} device={device} commands={commands} relayStates={relayStates} onSettings={() => setTab('settings')} onControl={() => setTab('control')} />}
+      {activeTab === 'nutrients' && <NutrientPanel key={device.id} device={device} commands={commands} relayStates={relayStates} onSettings={() => setTab('settings')} onControl={() => setTab('control')} />}
 
-      {tab === 'overview' && (
+      {activeTab === 'overview' && (
         <>
           <div className="card">
             <div className="card-head">
@@ -161,9 +162,9 @@ export default function DeviceDetailPage() {
         </>
       )}
 
-      {tab === 'control' && <PanelControls device={device} />}
+      {activeTab === 'control' && <PanelControls device={device} />}
 
-      {tab === 'settings' && (
+      {activeTab === 'settings' && (
         <SettingsTab
           device={device}
           isAdmin={user?.role === 'admin'}
@@ -219,7 +220,21 @@ function SettingsTab({
 
   return (
     <>
-      {isAdmin && <HomeAssistantRelayCard key={`relays-${device.id}`} device={device} onSaved={onSaved} />}
+      {isAdmin && <div className="card" style={{padding:20,marginBottom:16}}>
+        <label className="field">Media tanam
+          <select value={device.growingMedium || 'hydroponic'} disabled={busy} onChange={async e=>{
+            setBusy(true);
+            try {await api.setGrowingMedium(device.id,e.target.value as 'soil'|'hydroponic');onSaved();}
+            catch(e){toast((e as Error).message,'error');onSaved();}
+            finally {setBusy(false);}
+          }}>
+            <option value="hydroponic">Hidroponik</option>
+            <option value="soil">Tanah - Penyiraman</option>
+          </select>
+        </label>
+        <p className="muted small">Media tanah memakai smart valve, level tandon utama, pompa penyiraman, dan blower.</p>
+      </div>}
+      {isAdmin && device.growingMedium !== 'soil' && <HomeAssistantRelayCard key={`relays-${device.id}`} device={device} onSaved={onSaved} />}
       {isAdmin && <HomeAssistantCard key={device.id} device={device} onSaved={onSaved} />}
       {isAdmin && <SmartMcbCard key={`mcb-${device.id}`} device={device} settingsOnly onSaved={onSaved} />}
       {isAdmin && <PanelAccessories key={`accessories-${device.id}`} device={device} settingsOnly onSaved={onSaved} />}

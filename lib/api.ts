@@ -101,6 +101,8 @@ function uploadRelease(
 }
 
 export const api = {
+  irrigationAutomation: (id:number) => request<import('./types').IrrigationStatus>(`/devices/${id}/irrigation`),
+  saveIrrigationAutomation: (id:number,config:import('./types').IrrigationConfig) => request<import('./types').IrrigationStatus>(`/devices/${id}/irrigation`,{method:'PUT',body:JSON.stringify(config)}),
   blowerAutomation: (id: number) => request<import('./types').BlowerStatus>(`/devices/${id}/blower`),
   saveBlowerAutomation: (id: number, config: import('./types').BlowerConfig) => request<import('./types').BlowerStatus>(`/devices/${id}/blower`, {method: 'PUT', body: JSON.stringify(config)}),
   automaticNutrients: (id:number) => request<import('./types').AutomaticStatus>(`/devices/${id}/nutrients/automatic`),
@@ -172,6 +174,8 @@ export const api = {
     request<Device>('/devices', { method: 'POST', body: JSON.stringify({ name, location, relayLabels }) }),
   updateDevice: (id: number, name: string, location: string) =>
     request<Device>(`/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ name, location }) }),
+  setGrowingMedium: (id: number, growingMedium: 'hydroponic' | 'soil') =>
+    request<Device>(`/devices/${id}/growing-medium`, {method:'PATCH',body:JSON.stringify({growingMedium})}),
   deleteDevice: (id: number) => request<{ ok: true }>(`/devices/${id}`, { method: 'DELETE' }),
   readings: (id: number, limit = 48) => request<SensorReading[]>(`/devices/${id}/readings?limit=${limit}`),
   commands: (id: number) => request<RelayCommand[]>(`/devices/${id}/commands`),
