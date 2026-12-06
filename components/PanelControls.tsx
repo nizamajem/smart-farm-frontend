@@ -7,6 +7,7 @@ import SmartMcbCard from './SmartMcbCard';
 import PanelAccessories from './PanelAccessories';
 import Switch from './Switch';
 import IrrigationSettings from './IrrigationSettings';
+import PanelMetrics from './PanelMetrics';
 
 export default function PanelControls({ device }: { device: Device }) {
   const [states, setStates] = useState<HaRelayStatus[]>([]);
@@ -28,6 +29,7 @@ export default function PanelControls({ device }: { device: Device }) {
     finally { pending.current = false; setBusy(false); }
   }
   return <section className="farm-control" aria-label="Kontrol panel">
+    {device.growingMedium === 'soil' && <PanelMetrics device={device} />}
     <SmartMcbCard device={device} />
     <PanelAccessories device={device} />
     {device.growingMedium === 'soil' && <IrrigationSettings key={device.id} deviceId={device.id} />}

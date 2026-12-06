@@ -132,7 +132,7 @@ export interface HaHealth {
 export interface HaState {
   entity_id: string;
   state: string;
-  attributes: { friendly_name?: string; unit_of_measurement?: string };
+  attributes: { friendly_name?: string; unit_of_measurement?: string; device_class?: string };
 }
 
 export interface HaSyncResult {
@@ -241,7 +241,7 @@ export type LogStats = Record<LogChannel, { count: number; errors: number }>;
 export interface NutrientRange {ppmMin?:number;ppmMax?:number;phMin?:number;phMax?:number}
 export interface HstStage extends NutrientRange { fromDay:number; toDay:number; targetPpm:number; targetPh:number }
 export interface AutomaticConfig extends NutrientRange {fromDay?:number;toDay?:number; enabled:boolean; ppmEnabled:boolean; phEnabled:boolean; targetPpm:number; targetPh:number; ppmTolerance:number; phTolerance:number; abDoseLiters:number; phDoseMl:number; settleSeconds:number; maxCycles:number; plantedOn?:string; stages?:HstStage[] }
-export interface AutomaticStatus {config:AutomaticConfig|null; state:{cycles:number;message:string}|null; hst:number|null; targets:({targetPpm:number;targetPh:number}&NutrientRange)|null;history?:{savedAt:string;config:AutomaticConfig;recipe?:{crop?:string}}[]}
+export interface AutomaticStatus {config:AutomaticConfig|null; state:{cycles:number;message:string;paused?:boolean;requiresReview?:boolean}|null; hst:number|null; targets:({targetPpm:number;targetPh:number}&NutrientRange)|null;history?:{savedAt:string;config:AutomaticConfig;recipe?:{crop?:string}}[]}
 export type BlowerConfig = {
   enabled: boolean;
   onTemperature: number;

@@ -1,18 +1,25 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {api} from '@/lib/api';
 import type {AutomaticConfig,AutomaticStatus} from '@/lib/types';
+import NutrientPumpProcess from './NutrientPumpProcess';
 const defaults:AutomaticConfig={enabled:false,ppmEnabled:true,phEnabled:true,targetPpm:800,targetPh:6,ppmTolerance:20,phTolerance:0.1,abDoseLiters:1,phDoseMl:1,settleSeconds:60,maxCycles:100,ppmMin:800,ppmMax:1000,phMin:5.8,phMax:6.5,stages:[]};
 export default function AutomaticNutrients({deviceId}:{deviceId:number}) {
   const [draft,setDraft]=useState(defaults),[live,setLive]=useState<AutomaticStatus|null>(null);
   const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[message,setMessage]=useState('');
+  const [pumpsRunning,setPumpsRunning]=useState(false);
+  const version=useRef(0),saving=useRef(false);
   useEffect(()=>{
     let active=true,pending=false,initialized=false;
-    async function load(){if(pending)return;pending=true;try{const data=await api.automaticNutrients(deviceId);if(active){setLive(data);setReady(true);if(!initialized){setDraft(data.config||defaults);initialized=true;}}}catch{if(active)setMessage('Status otomatis belum tersedia.');}finally{pending=false;}}
+    async function load(){
+      if(pending||saving.current)return;pending=true;const revision=version.current;
+      try{const data=await api.automaticNutrients(deviceId);if(active&&revision===version.current){setLive(data);setReady(true);if(!initialized){setDraft(data.config||defaults);initialized=true;}}}
+      catch{if(active&&revision===version.current)setMessage('Status otomatis belum tersedia.');}finally{pending=false;}
+    }
     load();
-    const timer=setInterval(load,10000);return()=>{active=false;clearInterval(timer);};
+    const timer=setInterval(load,2000);return()=>{active=false;clearInterval(timer);};
   },[deviceId]);
-  async function save(enabled:boolean){setBusy(true);setMessage('');try{const data=await api.saveAutomaticNutrients(deviceId,{...(enabled || !live?.config?.enabled ? draft : live.config),enabled,ppmEnabled:true,phEnabled:true,stages:[],plantedOn:undefined,fromDay:undefined,toDay:undefined,settleSeconds:60,maxCycles:100});setDraft(data.config||defaults);setLive(data);setMessage(enabled?'Otomatis aktif.':'Pengaturan tersimpan, otomatis nonaktif.');}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
+  async function save(enabled:boolean){if(enabled&&!live?.config?.enabled&&pumpsRunning){setMessage('Hentikan pencampuran manual sebelum mengaktifkan otomatis.');return;}saving.current=true;++version.current;setBusy(true);setMessage('');try{const data=await api.saveAutomaticNutrients(deviceId,{...(enabled || !live?.config?.enabled ? draft : live.config),enabled,ppmEnabled:true,phEnabled:true,stages:[],plantedOn:undefined,fromDay:undefined,toDay:undefined,settleSeconds:60,maxCycles:100});setDraft(data.config||defaults);setLive(data);setMessage(enabled?'Otomatis aktif.':'Pengaturan tersimpan, otomatis nonaktif.');}catch(e){setMessage((e as Error).message);}finally{saving.current=false;setBusy(false);}}
   const fields = [
     ['ppmMin','Min Target TDS (ppm)',1,10000],
     ['ppmMax','Max Target TDS (ppm)',1,10000],
@@ -34,5 +41,11 @@ export default function AutomaticNutrients({deviceId}:{deviceId:number}) {
       <p role="status">{message||live?.state?.message}</p>
       <button type="submit" className="btn primary" disabled={busy||!ready}>{busy?'Menyimpan...':'Simpan Pengaturan'}</button>
     </form>
+    {live?.config?.enabled&&live.state?.requiresReview&&<button type="button" className="btn primary" disabled={busy||!ready} onClick={()=>void save(true)}>Lanjutkan Otomatis</button>}
+    <NutrientPumpProcess key={deviceId} deviceId={deviceId} automatic={!!live?.config?.enabled}
+      message={live?.state?.message} onRunningChanged={setPumpsRunning} onChanged={async()=>{
+        ++version.current;setMessage('');
+        try{setLive(await api.automaticNutrients(deviceId));}catch{setMessage('Mode terbaru belum bisa diperbarui.');}
+      }}/>
   </section>;
 }
