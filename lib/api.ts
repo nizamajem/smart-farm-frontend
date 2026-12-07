@@ -69,6 +69,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 function uploadRelease(
   data: { file: File; notes: string; mandatory: boolean },
   onProgress: (percent: number) => void,
+  signal?: AbortSignal,
 ): Promise<AppRelease> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
@@ -77,25 +78,63 @@ function uploadRelease(
     form.append('file', data.file);
 
     const xhr = new XMLHttpRequest();
+    let settled = false;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    let sent = 0;
+    const cleanup = () => {
+      settled = true;
+      clearTimeout(idle);
+      signal?.removeEventListener('abort', cancel);
+    };
+    const fail = (error: ApiError) => {
+      if (settled) return;
+      cleanup();
+      reject(error);
+      xhr.abort();
+    };
+    const cancel = () => fail(new ApiError(499, 'Unggahan dibatalkan.'));
+    const watch = (processing = false) => {
+      clearTimeout(idle);
+      idle = setTimeout(() => fail(new ApiError(408, processing
+        ? 'Server belum mengonfirmasi unggahan setelah 90 detik. Periksa riwayat versi sebelum mengunggah ulang.'
+        : 'Unggahan tidak bergerak selama 90 detik. Periksa koneksi lalu coba lagi.')), 90_000);
+    };
     xhr.open('POST', `${API_URL}/app-releases`);
+    xhr.timeout = 10 * 60 * 1000;
     const token = tokenStore.get();
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.setRequestHeader('x-client', 'web');
+    xhr.upload.onprogress = (e) => {
+      if (settled) return;
+      if (e.loaded > sent) { sent = e.loaded; watch(e.lengthComputable && e.loaded >= e.total); }
+      if (e.lengthComputable && e.total > 0) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.upload.onload = () => { if (!settled) { onProgress(100); watch(true); } };
     xhr.onload = () => {
-      let body: { message?: string | string[] } | null = null;
+      if (settled) return;
+      let body: (Partial<AppRelease> & { message?: string | string[] }) | null = null;
       try {
         body = JSON.parse(xhr.responseText);
       } catch {}
-      if (xhr.status >= 200 && xhr.status < 300) return resolve(body as AppRelease);
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (!body?.id || !body.version) return fail(new ApiError(502, 'Jawaban server tidak lengkap. Periksa riwayat versi sebelum mengunggah ulang.'));
+        cleanup();
+        return resolve(body as AppRelease);
+      }
       const msg =
         xhr.status === 413
           ? 'Berkas terlalu besar untuk diunggah'
           : Array.isArray(body?.message)
             ? body.message.join(', ')
             : body?.message ?? `HTTP ${xhr.status}`;
-      reject(new ApiError(xhr.status, msg));
+      fail(new ApiError(xhr.status, msg));
     };
-    xhr.onerror = () => reject(new ApiError(0, 'Koneksi terputus saat mengunggah'));
+    xhr.onerror = () => fail(new ApiError(0, 'Koneksi terputus saat mengunggah. Periksa koneksi lalu coba lagi.'));
+    xhr.ontimeout = () => fail(new ApiError(408, 'Batas waktu unggah 10 menit tercapai. Periksa riwayat versi sebelum mengunggah ulang.'));
+    xhr.onabort = cancel;
+    if (signal?.aborted) { cancel(); return; }
+    signal?.addEventListener('abort', cancel, {once:true});
+    watch();
     xhr.send(form);
   });
 }

@@ -148,6 +148,8 @@ function UploadCard({ latest, onUploaded }: { latest?: AppRelease; onUploaded: (
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<AbortController | null>(null);
+  useEffect(() => () => uploadRef.current?.abort(), []);
 
   function pick(f: File | undefined) {
     setError('');
@@ -156,16 +158,23 @@ function UploadCard({ latest, onUploaded }: { latest?: AppRelease; onUploaded: (
       setError('Pilih berkas berekstensi .apk');
       return;
     }
+    if (f.size === 0 || f.size > 100 * 1024 * 1024) {
+      setError(f.size === 0 ? 'Berkas APK kosong.' : 'Ukuran APK maksimal 100 MB.');
+      return;
+    }
     setFile(f);
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!file) return setError('Pilih berkas APK terlebih dulu');
+    if (uploadRef.current) return;
+    const controller = new AbortController();
+    uploadRef.current = controller;
     setError('');
     setProgress(0);
     try {
-      const r = await api.uploadRelease({ file, notes: notes.trim(), mandatory }, setProgress);
+      const r = await api.uploadRelease({ file, notes: notes.trim(), mandatory }, setProgress, controller.signal);
       setFile(null);
       setNotes('');
       setMandatory(false);
@@ -174,6 +183,7 @@ function UploadCard({ latest, onUploaded }: { latest?: AppRelease; onUploaded: (
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      uploadRef.current = null;
       setProgress(null);
     }
   }
@@ -253,10 +263,15 @@ function UploadCard({ latest, onUploaded }: { latest?: AppRelease; onUploaded: (
       </label>
 
       {uploading && (
+        <>
         <div className="progress" aria-label={`Mengunggah ${progress}%`}>
           <div style={{ width: `${progress}%` }} />
           <span>{progress < 100 ? `Mengunggah… ${progress}%` : 'Memproses di server…'}</span>
         </div>
+        <p className="muted small" role="status">{progress < 100
+          ? `${formatBytes(file!.size * progress / 100)} dari ${formatBytes(file!.size)} terkirim. Kecepatan bergantung pada koneksi.`
+          : 'File sudah terkirim. Server sedang memeriksa APK dan menyimpan versi.'}</p>
+        </>
       )}
       {error && (
         <div className="alert error" style={{ marginTop: 12 }}>
@@ -269,6 +284,7 @@ function UploadCard({ latest, onUploaded }: { latest?: AppRelease; onUploaded: (
           <Upload size={16} />
           {uploading ? 'Mengunggah…' : 'Unggah APK'}
         </button>
+        {uploading && <button type="button" className="btn" onClick={() => uploadRef.current?.abort()}>Batalkan unggahan</button>}
       </div>
     </form>
   );
