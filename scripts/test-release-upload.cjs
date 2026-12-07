@@ -6,9 +6,10 @@ const ts = require('typescript');
 
 function harness() {
   const timers = new Map(); let next = 0, xhr;
+  const requests=[];
   class FakeXHR {
-    constructor() { xhr = this; this.upload = {}; this.headers = {}; }
-    open() {}
+    constructor() { xhr = this; requests.push(this); this.upload = {}; this.headers = {}; }
+    open(method,url) { this.url=url; }
     setRequestHeader(k,v) { this.headers[k] = v; }
     send() { this.sent = true; }
     abort() { this.aborted = true; this.onabort?.(); }
@@ -22,14 +23,17 @@ function harness() {
     window:{}, localStorage:{getItem:()=> 'token'},
     setTimeout:(fn,delay)=> {const id=++next; timers.set(id,{fn,delay});return id;},
     clearTimeout:id=>timers.delete(id),
+    fetch:async()=>({ok:true,json:async()=>({ok:true})}),
   };
   const source = fs.readFileSync(require('node:path').join(__dirname,'../lib/api.ts'),'utf8');
-  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText+'\nexports.uploadRequest=uploadRequest;',context);
   const values=[];
   return {
-    start:signal=>module.exports.api.uploadRelease({file:{},notes:'',mandatory:false},p=>values.push(p),signal),
+    start:signal=>module.exports.uploadRequest('/app-releases','{}',p=>values.push(p),signal),
+    full:signal=>module.exports.api.uploadRelease({file:{name:'app.apk',size:9*1024*1024,slice:()=>({})},notes:'',mandatory:false},p=>values.push(p),signal),
+    requests,
     get xhr(){return xhr;}, timers, values,
-    expire() { [...timers.values()][0].fn(); },
+    expire() { const [id,timer]=[...timers.entries()][0]; timers.delete(id); timer.fn(); },
   };
 }
 
@@ -60,10 +64,38 @@ test('cancel, network errors, total timeout and server errors settle the request
     if(mode==='network') h.xhr.onerror();
     if(mode==='timeout') h.xhr.ontimeout();
     if(mode==='version') h.xhr.respond(400,{message:'Build harus lebih baru'});
-    if(mode==='invalid') h.xhr.respond(201,{});
+    if(mode==='invalid') h.xhr.respond(201,null);
     await assert.rejects(result); assert.equal(h.timers.size,0);
     assert.equal(h.xhr.aborted,true);
   }
+});
+
+async function tick() { for(let i=0;i<12;i++) await Promise.resolve(); }
+test('large APK is sent sequentially in small parts and finalized once',async()=>{
+  const h=harness(), result=h.full();
+  assert.match(h.xhr.url,/uploads$/);
+  h.xhr.respond(201,{id:'session-1',chunkSize:4*1024*1024}); await tick();
+  for(const end of [4,8,9]) {
+    assert.match(h.xhr.url,new RegExp(`chunks\\?offset=${(end===4?0:end===8?4:8)*1024*1024}$`));
+    h.xhr.respond(201,{received:end*1024*1024}); await tick();
+  }
+  assert.match(h.xhr.url,/session-1\/finish$/);
+  assert.equal(h.values.at(-1),100);
+  h.xhr.respond(201,{id:12,version:'1.0.8'});
+  assert.equal((await result).id,12);
+  assert.equal(h.requests.length,5); assert.equal(h.timers.size,0);
+});
+test('lost chunk acknowledgement retries the same offset, without restarting the APK',async()=>{
+  const h=harness(), result=h.full();
+  h.xhr.respond(201,{id:'retry',chunkSize:4*1024*1024}); await tick();
+  h.xhr.respond(201,{received:4*1024*1024}); await tick();
+  const failedUrl=h.xhr.url; h.xhr.onerror(); await tick();
+  h.expire(); await tick();
+  assert.equal(h.xhr.url,failedUrl);
+  h.xhr.respond(201,{received:8*1024*1024}); await tick();
+  h.xhr.respond(201,{received:9*1024*1024}); await tick();
+  h.xhr.respond(201,{id:12,version:'1.0.8'});
+  await result; assert.equal(h.timers.size,0);
 });
 test('an already cancelled request never sends the file',async()=>{
   const h=harness(), controller=new AbortController(); controller.abort();

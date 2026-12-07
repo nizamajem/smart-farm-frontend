@@ -66,17 +66,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 /** Unggah APK lewat XHR (fetch belum mendukung progres unggahan). */
-function uploadRelease(
-  data: { file: File; notes: string; mandatory: boolean },
+function uploadRequest<T>(
+  path: string,
+  payload: FormData | string,
   onProgress: (percent: number) => void,
   signal?: AbortSignal,
-): Promise<AppRelease> {
+): Promise<T> {
   return new Promise((resolve, reject) => {
-    const form = new FormData();
-    form.append('notes', data.notes);
-    form.append('mandatory', String(data.mandatory));
-    form.append('file', data.file);
-
     const xhr = new XMLHttpRequest();
     let settled = false;
     let idle: ReturnType<typeof setTimeout> | undefined;
@@ -92,14 +88,15 @@ function uploadRelease(
       reject(error);
       xhr.abort();
     };
-    const cancel = () => fail(new ApiError(499, 'Unggahan dibatalkan.'));
+    const cancel = () => fail(new ApiError(499, 'Permintaan dibatalkan. Periksa riwayat versi sebelum mengunggah ulang.'));
     const watch = (processing = false) => {
       clearTimeout(idle);
       idle = setTimeout(() => fail(new ApiError(408, processing
         ? 'Server belum mengonfirmasi unggahan setelah 90 detik. Periksa riwayat versi sebelum mengunggah ulang.'
         : 'Unggahan tidak bergerak selama 90 detik. Periksa koneksi lalu coba lagi.')), 90_000);
     };
-    xhr.open('POST', `${API_URL}/app-releases`);
+    xhr.open('POST', `${API_URL}${path}`);
+    if (typeof payload === 'string') xhr.setRequestHeader('Content-Type', 'application/json');
     xhr.timeout = 10 * 60 * 1000;
     const token = tokenStore.get();
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
@@ -112,14 +109,14 @@ function uploadRelease(
     xhr.upload.onload = () => { if (!settled) { onProgress(100); watch(true); } };
     xhr.onload = () => {
       if (settled) return;
-      let body: (Partial<AppRelease> & { message?: string | string[] }) | null = null;
+      let body: { message?: string | string[] } | null = null;
       try {
         body = JSON.parse(xhr.responseText);
       } catch {}
       if (xhr.status >= 200 && xhr.status < 300) {
-        if (!body?.id || !body.version) return fail(new ApiError(502, 'Jawaban server tidak lengkap. Periksa riwayat versi sebelum mengunggah ulang.'));
+        if (!body || typeof body !== 'object') return fail(new ApiError(502, 'Jawaban server tidak lengkap. Periksa riwayat versi sebelum mengunggah ulang.'));
         cleanup();
-        return resolve(body as AppRelease);
+        return resolve(body as T);
       }
       const msg =
         xhr.status === 413
@@ -135,8 +132,56 @@ function uploadRelease(
     if (signal?.aborted) { cancel(); return; }
     signal?.addEventListener('abort', cancel, {once:true});
     watch();
-    xhr.send(form);
+    try { xhr.send(payload); } catch { fail(new ApiError(0, 'Tidak bisa mengirim bagian unggahan.')); }
   });
+}
+
+/** Send small replay-safe parts so a failed transfer does not restart a 63 MB APK. */
+async function uploadRelease(
+  data: { file: File; notes: string; mandatory: boolean },
+  onProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<AppRelease> {
+  const json = (body: object) => JSON.stringify(body);
+  let session: {id: string; chunkSize: number};
+  try {
+    session = await uploadRequest('/app-releases/uploads', json({name:data.file.name,size:data.file.size,notes:data.notes,mandatory:data.mandatory}), () => {}, signal);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) throw new ApiError(404, 'Backend belum mendukung unggahan bertahap. Perbarui backend bersama web.');
+    throw e;
+  }
+  if (typeof session.id !== 'string' || !Number.isInteger(session.chunkSize) || session.chunkSize < 1 || session.chunkSize > 4*1024*1024) throw new ApiError(502, 'Sesi unggah dari server tidak valid.');
+  const base = `/app-releases/uploads/${encodeURIComponent(session.id)}`;
+  async function retry<T>(send: () => Promise<T>): Promise<T> {
+    for (let attempt=0;;attempt++) {
+      try { return await send(); } catch (e) {
+        if (signal?.aborted || !(e instanceof ApiError) || ![0,408,409,429,500,502,503,504].includes(e.status) || attempt >= 2) throw e;
+        await new Promise<void>((resolve,reject) => {
+          const cancel = () => { clearTimeout(timer); reject(new ApiError(499,'Unggahan dibatalkan.')); };
+          const timer = setTimeout(() => {signal?.removeEventListener('abort',cancel);resolve();}, (attempt+1)*1000);
+          if (signal?.aborted) cancel(); else signal?.addEventListener('abort',cancel,{once:true});
+        });
+      }
+    }
+  }
+  try {
+    for (let offset=0;offset<data.file.size;offset+=session.chunkSize) {
+      const end = Math.min(offset+session.chunkSize,data.file.size);
+      const response = await retry(() => {
+        const form = new FormData(); form.append('file',data.file.slice(offset,end),'part.bin');
+        return uploadRequest<{received:number}>(`${base}/chunks?offset=${offset}`,form,part=>onProgress(Math.min(99,Math.floor((offset+(end-offset)*part/100)/data.file.size*100))),signal);
+      });
+      if (response.received !== end) throw new ApiError(502,'Server belum menyimpan bagian APK dengan lengkap.');
+      onProgress(Math.min(99,Math.floor(end/data.file.size*100)));
+    }
+    onProgress(100);
+    const release = await retry(() => uploadRequest<AppRelease>(`${base}/finish`,json({}),()=>{},signal));
+    if (!release.id || !release.version) throw new ApiError(502,'Jawaban server tidak lengkap. Periksa riwayat versi sebelum mengunggah ulang.');
+    return release;
+  } finally {
+    // Best effort cleanup; never repeat publication when a response is lost.
+    void request(`${base}`,{method:'DELETE'}).catch(()=>{});
+  }
 }
 
 export const api = {

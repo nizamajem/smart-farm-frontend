@@ -269,7 +269,7 @@ function UploadCard({ latest, onUploaded }: { latest?: AppRelease; onUploaded: (
           <span>{progress < 100 ? `Mengunggah… ${progress}%` : 'Memproses di server…'}</span>
         </div>
         <p className="muted small" role="status">{progress < 100
-          ? `${formatBytes(file!.size * progress / 100)} dari ${formatBytes(file!.size)} terkirim. Kecepatan bergantung pada koneksi.`
+          ? `${formatBytes(file!.size * progress / 100)} dari ${formatBytes(file!.size)} terkirim. Bagian yang terputus dicoba ulang otomatis.`
           : 'File sudah terkirim. Server sedang memeriksa APK dan menyimpan versi.'}</p>
         </>
       )}
