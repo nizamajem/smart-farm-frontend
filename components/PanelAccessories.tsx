@@ -4,7 +4,6 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { AccessoryMapping, AccessoryStatus, AccessoryValue, Device, HaState, PanelAccessories as Config } from '@/lib/types';
 import Switch from './Switch';
-import Link from 'next/link';
 
 const tankNames = {main:'Tandon Utama',a:'Tandon Larutan A',b:'Tandon Larutan B'};
 const defaults = (): Config => ({ plugs: [{name:'Pompa Air Utama'}, {name:'Pompa Sirkulasi'}], valve:{name:'Katup Air Tandon'}, curtain:{name:'Tirai GH'}, tanks: (['main','a','b'] as const).map(key=>({key,entity:'',mode:'percent'})), level:{name:'Level Air'}, soils:[{name:'Soil Sensor 1'}] });
@@ -69,8 +68,6 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
   }
   const controls = status ? [...status.plugs,status.valve,...(status.curtain?[status.curtain]:[])] : [...config.plugs.map((p,i)=>({...p,key:`plug${i+1}`,state:null})),{...config.valve,key:'valve',state:null},{...config.curtain!,key:'curtain',state:null}];
   return <section aria-label="Perlengkapan panel" style={{marginTop:16}}><h3>Parameter Kontrol & Monitoring Aplikasi</h3>{!settingsOnly && <><div className="farm-control-grid">{controls.filter(p=>!soil || ['plug1','valve'].includes(p.key)).map(p=><article className="card" key={p.key} style={{padding:16,display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}><div><strong>{soil && p.key==='plug1'?'Pompa Penyiraman':soil && p.key==='valve'?'Smart Valve - Isi Air':p.name}</strong><div className="muted small">{p.state==='on'?'ON':p.state==='off'?'OFF':'Tidak tersedia'}</div></div><Switch label={p.name} checked={p.state==='on'} disabled={busy||!['on','off'].includes(p.state||'')} onChange={on=>command(p.key,on)}/></article>)}</div>
-    {soil && <article className="card" style={{padding:16,marginTop:12}}><strong>Level Tandon Utama</strong><p>{status?.tanks?.find(t=>t.key==='main')?.percent == null ? 'Tidak tersedia' : `${status.tanks.find(t=>t.key==='main')!.percent!.toLocaleString('id-ID')}%`}</p></article>}
-    <Link className="btn" style={{marginTop:12}} href={`/devices/${device.id}/tanks`}>Cek Level Air</Link>
     <div className="farm-control-grid" style={{marginTop:12}}>{config.soils.map((s,i)=><article className="card" key={i} style={{padding:16}}><strong>{s.name}</strong><div>Kelembapan tanah: {value(status?.soils[i]?.moisture)}</div><div>Suhu tanah: {value(status?.soils[i]?.temperature)}</div></article>)}</div>
     </>}
     {message&&<p role="status">{message}</p>}

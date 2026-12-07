@@ -1799,6 +1799,12 @@ h1 { letter-spacing: -.035em; }
 .farm-history-detail { margin-top: 16px; display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
 .farm-history-detail small { color: var(--muted); }
 .farm-history-detail p { margin: 0; }
+.farm-history-quarter { padding: 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; }
+.farm-history-quarter > small { display: block; margin-top: 3px; }
+.farm-history-quarter dl { margin: 10px 0 0; display: grid; gap: 6px; }
+.farm-history-quarter dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.farm-history-quarter dt { color: var(--muted); }
+.farm-history-quarter dd { margin: 0; font-weight: 700; text-align: right; }
 .farm-empty { display: grid; justify-items: center; gap: 12px; padding: 45px 20px; text-align: center; }
 .farm-empty .farm-mascot { width: 180px; }
 @media (min-width: 1000px) { .card > .farm-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } .device-card > .farm-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

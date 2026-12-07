@@ -4,6 +4,7 @@ import { AirVent, ArrowDown, ArrowUp, Droplets, Leaf, Sun, Thermometer } from 'l
 import { timeAgo } from '@/lib/format';
 import { api } from '@/lib/api';
 import type { Device, SensorReading } from '@/lib/types';
+import TankLevelsStrip from './TankLevelsStrip';
 
 const number = (n?: number | null) => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('id-ID', { maximumFractionDigits: 1 });
 
@@ -47,15 +48,17 @@ export default function PanelMetrics({ device }: { device: Device }) {
     flowOutTotal: 'Total volume yang tercatat oleh sensor, bukan sisa air tandon.', flowOut: 'Periksa aliran saat pompa atau katup dibuka.',
   };
   const water = ['waterTemperature','ph','tds'];
-  const group = (label:string, waterGroup:boolean) => <><h3>{label}</h3><div className="farm-metrics">
+  const group = (label:string, waterGroup:boolean) => <><h3>{label}</h3><div className="farm-metrics" style={waterGroup?{gridTemplateColumns:'repeat(3,minmax(0,1fr))'}:undefined}>
     {metrics.filter(m=>water.includes(m.key)===waterGroup).map(({key,label,value,unit,Icon,color})=><div key={key} className="farm-metric" style={{backgroundColor:`${color}0C`}}>
       <span className="farm-metric-label"><Icon size={18} style={{color}}/>{label}</span>
-      <strong>{number(value)} <small>{unit}</small></strong><small>{help[key]}</small>
-      {value==null?<small>Belum ada data</small>:<Trend rows={rows} metric={key} color={color} label={label}/>}
+      <strong>{number(value)} <small>{unit}</small></strong>
+      {!waterGroup&&<><small>{help[key]}</small>{value==null?<small>Belum ada data</small>:<Trend rows={rows} metric={key} color={color} label={label}/>}</>}
     </div>)}
   </div></>;
   return <section aria-label="Ringkasan kondisi kebun">
     <p className="muted small" role="status">{r?.createdAt?`Data sensor diperbarui ${timeAgo(r.createdAt)}.`:'Data sensor belum masuk. Periksa sambungan alat.'}</p>
-    {group('Kondisi Air',true)}{group('Monitoring Sensor Lainnya',false)}
+    {group('Kondisi Air',true)}
+    <TankLevelsStrip deviceId={device.id} soil={device.growingMedium==='soil'}/>
+    {group('Monitoring Sensor Lainnya',false)}
   </section>;
 }

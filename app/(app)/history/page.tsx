@@ -7,6 +7,25 @@ import type { Device, SensorReading } from '@/lib/types';
 
 const number = (n?: number | null) => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('id-ID', {maximumFractionDigits: 2});
 const dateText = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+const clock = (date: Date) => `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`;
+const hourLabel = (date: Date) => `${String(date.getHours()).padStart(2,'0')}:00–${String(date.getHours()).padStart(2,'0')}:59`;
+
+function QuarterDetails({group}: {group: SensorReading[]}) {
+  const hour = new Date(group[0].createdAt); hour.setMinutes(0,0,0);
+  return <div className="farm-history-detail"><p className="muted small">Bacaan terakhir setiap 15 menit. Tanda — berarti belum ada data.</p>{[0,15,30,45].map(minute => {
+    const slot = new Date(hour); slot.setMinutes(minute);
+    const row = group.find(r => Math.floor(new Date(r.createdAt).getMinutes()/15)*15 === minute);
+    const values: [string, number | null | undefined, string][] = row ? [
+      ['pH air',row.ph,''],['Nutrisi (TDS)',row.tds,'ppm'],
+      ['Suhu air',row.waterTemperature,'°C'],['Suhu udara',row.temperature,'°C'],
+      ['Kelembapan udara',row.humidity,'%'],['Kelembapan tanah',row.soilMoisture,'%'],
+      ['Cahaya',row.lightLux,'lux'],['EC air',row.conductivity,'µS/cm'],
+      ['Aliran air masuk',row.flowIn,'L/menit'],['Aliran air keluar',row.flowOut,'L/menit'],
+      ['Total meter air',row.flowOutTotal,'liter'],
+    ] : [];
+    return <div className="farm-history-quarter" key={minute}><strong>{clock(slot)}</strong>{row ? <><small>Terbaca pukul {clock(new Date(row.createdAt))}</small><dl>{values.filter(([,v],i)=>i<2 || v!=null).map(([label,value,unit])=><div key={label}><dt>{label}</dt><dd>{number(value)} {unit}</dd></div>)}</dl></> : <p className="muted">— Belum ada bacaan</p>}</div>;
+  })}</div>;
+}
 
 export default function HistoryPage() {
   const [devices, setDevices] = useState<Device[]>([]);
@@ -54,9 +73,14 @@ export default function HistoryPage() {
     {error && <div className="alert error" role="alert">{error}<button className="btn" disabled={busy} onClick={() => fetchRows()}>Coba lagi</button></div>}
     {!busy && !error && !rows.length && <div className="card farm-empty"><Mascot scene="water" /><h2>Belum ada pembacaan</h2><span className="muted">Coba periode lain.</span></div>}
     {busy && !rows.length && <div className="card muted" role="status">Memuat riwayat...</div>}
-    {!!rows.length && <><div className="section-title"><h2>Terbaru tiap jam</h2><span className="muted small">Ketuk kartu untuk detail</span></div><div className="farm-history-grid">{[...groups.entries()].map(([key, group]) => {
+    {!!rows.length && <><div className="section-title"><h2>Ringkasan per jam</h2><span className="muted small">Ketuk untuk rincian 15 menit</span></div><div className="farm-history-grid">{[...groups.entries()].map(([key, group]) => {
       const latest = group[0], deviceName = latest.deviceName ?? devices.find(d => d.id === latest.deviceId)?.name ?? `Panel ${latest.deviceId}`;
-      return <details className="farm-history-card" key={key}><summary><div className="farm-history-head"><strong>{deviceName}</strong><time dateTime={latest.createdAt}>{new Date(latest.createdAt).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</time></div><div className="farm-history-values"><div><span>pH Air</span><strong>{number(latest.ph)}</strong></div><div><span>TDS</span><strong>{number(latest.tds)} <small>ppm</small></strong></div><ChevronDown size={20} /></div></summary><div className="farm-history-detail">{group.map(row => <div key={row.id}><small>{new Date(row.createdAt).toLocaleTimeString('id-ID')}</small><p>Suhu {number(row.temperature)} °C · Udara {number(row.humidity)}% · Cahaya {number(row.lightLux)} lux</p><p>pH {number(row.ph)} · TDS {number(row.tds)} ppm · EC {number(row.conductivity)} µS/cm</p><p>Debit keluar {number(row.flowOut)} L/menit | Terpakai {number(row.flowOutTotal)} liter</p></div>)}</div></details>;
+      return <details className="farm-history-card" key={key}>
+        <summary><div className="farm-history-head"><strong>{deviceName}</strong><time dateTime={latest.createdAt}>{new Date(latest.createdAt).toLocaleDateString('id-ID',{day:'numeric',month:'short'})} / {hourLabel(new Date(latest.createdAt))}</time></div>
+          <div className="farm-history-values"><div><span>pH Air</span><strong>{number(latest.ph)}</strong></div><div><span>TDS</span><strong>{number(latest.tds)} <small>ppm</small></strong></div><ChevronDown size={20} /></div>
+        </summary>
+        <QuarterDetails group={group} />
+      </details>;
     })}</div></>}
     {hasMore && <button className="btn" disabled={busy} style={{marginTop:20}} onClick={() => fetchRows(true)}>{busy ? 'Memuat...' : 'Muat data lebih lama'}</button>}
   </>;
