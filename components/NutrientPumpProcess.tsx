@@ -39,19 +39,19 @@ export default function NutrientPumpProcess({deviceId,automatic,message,onChange
     }finally{pending.current=false;setBusy(false);await onChanged();}
   }
   const abOn=state(1)==='on'||state(2)==='on';
-  return <section style={{marginTop:20}} aria-label="Proses Pencampuran">
-    <h3>Proses Pencampuran</h3>
-    <p role="status">{abOn?(automatic?'Pompa A+B sedang menyala':'Pencampuran manual berjalan'):running?'Pompa pH sedang menyala':state(1)==='off'&&state(2)==='off'?'Pompa A+B mati':'Status pompa belum terkonfirmasi'}</p>
-    <div className="form-grid">{['Pompa A','Pompa B','pH Up','pH Down'].map((label,i)=><div key={label}>
+  return <section style={{marginTop:12,fontSize:11}} aria-label="Proses Pencampuran">
+    <h3 style={{fontSize:12,margin:'0 0 6px'}}>Proses Pencampuran</h3>
+    <p role="status" style={{fontSize:11,margin:'6px 0'}}>{abOn?(automatic?'Pompa A+B sedang menyala':'Pencampuran manual berjalan'):running?'Pompa pH sedang menyala':state(1)==='off'&&state(2)==='off'?'Pompa A+B mati':'Status pompa belum terkonfirmasi'}</p>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:6,fontSize:11}}>{['Pompa A','Pompa B','pH Up','pH Down'].map((label,i)=><div key={label}>
       <span>{label}: </span><strong>{state(i+1)==='on'?'MENYALA':state(i+1)==='off'?'MATI':'Belum terkonfirmasi'}</strong>
     </div>)}</div>
-    {automatic&&message&&<p>{message}</p>}
-    {!automatic&&<p className="muted small">Manual: A dan B menyala sampai Anda menekan Hentikan.</p>}
-    <div className="actions-row">
-      {!automatic&&<button type="button" className="btn primary" disabled={busy||!canStart} onClick={()=>void command(true)}>Mulai Campur Manual</button>}
-      <button type="button" className="btn" disabled={busy} onClick={()=>void command(false)}>Hentikan Pencampuran</button>
-      <button type="button" className="btn" disabled={busy} onClick={()=>void refresh()}>Perbarui status pompa</button>
+    {automatic&&message&&<p style={{fontSize:10,margin:'6px 0'}}>{message}</p>}
+    {!automatic&&<p className="muted small" style={{fontSize:10}}>A+B menyala bersama sampai Hentikan ditekan.</p>}
+    <div className="actions-row" style={{gap:6}}>
+      {!automatic&&<button type="button" className="btn primary" style={{fontSize:11,minHeight:38,padding:'6px 10px'}} disabled={busy||!canStart} onClick={()=>void command(true)}>Mulai A+B</button>}
+      <button type="button" className="btn" style={{fontSize:11,minHeight:38,padding:'6px 10px'}} disabled={busy} onClick={()=>void command(false)}>Hentikan</button>
+      <button type="button" className="btn" style={{fontSize:11,minHeight:38,padding:'6px 10px'}} disabled={busy} onClick={()=>void refresh()} aria-label="Perbarui status pompa">Perbarui</button>
     </div>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p role="alert" style={{fontSize:10}}>{error}</p>}
   </section>;
 }

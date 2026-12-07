@@ -13,7 +13,7 @@ export default function PanelControls({ device }: { device: Device }) {
   const [states, setStates] = useState<HaRelayStatus[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const generation = useRef(0), pending = useRef(false);
+  const generation = useRef(0), pending = useRef(false), operations = useRef(0);
   async function refresh() {
     if (pending.current || device.growingMedium === 'soil') return;
     const request = ++generation.current;
@@ -22,11 +22,11 @@ export default function PanelControls({ device }: { device: Device }) {
   }
   useEffect(() => { refresh(); const timer = setInterval(refresh, 3000); return () => { clearInterval(timer); ++generation.current; }; }, [device.id,device.growingMedium]);
   async function change(relay: number, on: boolean) {
-    if (pending.current) return;
-    pending.current = true; ++generation.current; setBusy(true); setError('');
-    try { setStates(await api.manualRelay(device.id, relay, on)); }
-    catch (e) { setStates([]); setError((e as Error).message); }
-    finally { pending.current = false; setBusy(false); }
+    if (pending.current && on) return;
+    pending.current = true; ++operations.current; const version=++generation.current; setBusy(true); setError('');
+    try { const next=await api.manualRelay(device.id, relay, on);if(version===generation.current)setStates(next); }
+    catch (e) { if(version===generation.current){setStates([]); setError((e as Error).message);} }
+    finally { --operations.current;pending.current=operations.current>0;setBusy(pending.current); }
   }
   return <section className="farm-control" aria-label="Kontrol panel">
     {device.growingMedium === 'soil' && <PanelMetrics device={device} />}
@@ -38,7 +38,7 @@ export default function PanelControls({ device }: { device: Device }) {
     <div className="farm-control-grid">{['Larutan A', 'Larutan B', 'pH Up', 'pH Down'].map((name, i) => {
       const state = states.find(s => s.relay === i + 1)?.state;
       const available = state === 'on' || state === 'off';
-      return <article className="farm-relay" key={name}><small>Relay {i + 1}</small><h3>{name}</h3><div className="farm-relay-footer"><span className="muted small">{available ? state === 'on' ? 'ON' : 'OFF' : 'Tidak tersedia'}</span><Switch label={`Relay ${i + 1} ${name}`} checked={state === 'on'} disabled={busy || !available} onChange={on => change(i + 1, on)} /></div></article>;
+      return <article className="farm-relay" key={name}><small>Relay {i + 1}</small><h3>{name}</h3><div className="farm-relay-footer"><span className="muted small">{available ? state === 'on' ? 'ON' : 'OFF' : 'Tidak tersedia'}</span><Switch label={`Relay ${i + 1} ${name}`} checked={state === 'on'} disabled={busy} onChange={on => change(i + 1, on)} /><button type="button" className="btn" onClick={()=>void change(i+1,false)}>Matikan</button></div></article>;
     })}</div></>}
   </section>;
 }

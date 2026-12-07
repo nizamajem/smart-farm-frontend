@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {api} from '@/lib/api';
 import type {AutomaticConfig,AutomaticStatus} from '@/lib/types';
 import NutrientPumpProcess from './NutrientPumpProcess';
-const defaults:AutomaticConfig={enabled:false,ppmEnabled:true,phEnabled:true,targetPpm:800,targetPh:6,ppmTolerance:20,phTolerance:0.1,abDoseLiters:1,phDoseMl:1,settleSeconds:60,maxCycles:100,ppmMin:800,ppmMax:1000,phMin:5.8,phMax:6.5,stages:[]};
+const defaults:AutomaticConfig={enabled:false,ppmEnabled:true,phEnabled:true,targetPpm:800,targetPh:6,ppmTolerance:20,phTolerance:0.1,abDoseLiters:1,abRunSeconds:1,phDoseMl:1,settleSeconds:60,maxCycles:100,ppmMin:800,ppmMax:1000,phMin:5.8,phMax:6.5,stages:[]};
 export default function AutomaticNutrients({deviceId}:{deviceId:number}) {
   const [draft,setDraft]=useState(defaults),[live,setLive]=useState<AutomaticStatus|null>(null);
   const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[message,setMessage]=useState('');
@@ -35,6 +35,11 @@ export default function AutomaticNutrients({deviceId}:{deviceId:number}) {
           {label}<input type="number" required min={min} max={max} step="any" value={draft[key]??''}
             onChange={e=>setDraft({...draft,[key]:Number(e.target.value)})}/>
         </label>)}</div>
+        <label className="field">Lama A+B sekali jalan (otomatis)
+          <input type="number" min={1} max={60} step={1} required value={draft.abRunSeconds??1}
+            onChange={e=>setDraft({...draft,abRunSeconds:Number(e.target.value)})}/>
+          <span className="hint">Detik. A+B bersama; jeda 60 detik. Volume belum diukur.</span>
+        </label>
         <label><input type="checkbox" role="switch" checked={!!live?.config?.enabled}
           onChange={e=>void save(e.target.checked)}/> Mode Otomatis</label>
       </fieldset>
