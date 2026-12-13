@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import type { Device, HaNutrientMap, HaState } from '@/lib/types';
 
 const fields: [keyof HaNutrientMap, string][] = [
-  ['enabled', 'AB Mix Otomatis'], ['targetPpm', 'Target TDS (satu nilai)'],
+  ['enabled', 'AB Mix Otomatis'], ['targetPpm', 'Min Target TDS aplikasi / Target TDS HA'],
   ['ppmMin', 'Batas minimum TDS'], ['ppmMax', 'Batas maksimum TDS'],
   ['targetPh', 'Target pH (satu nilai, opsional)'], ['phMin', 'Batas minimum pH'], ['phMax', 'Batas maksimum pH'],
   ['abRunSeconds', 'Durasi dosis A+B (detik)'], ['settleSeconds', 'Waktu pengadukan (detik)'],
