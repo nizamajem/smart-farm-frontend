@@ -8,6 +8,7 @@ import SmartMcbCard from '@/components/SmartMcbCard';
 import PanelAccessories from '@/components/PanelAccessories';
 import HomeAssistantCard from '@/components/HomeAssistantCard';
 import HomeAssistantRelayCard from '@/components/HomeAssistantRelayCard';
+import HomeAssistantNutrientsCard from '@/components/HomeAssistantNutrientsCard';
 import LineChart from '@/components/LineChart';
 import MqttCard from '@/components/MqttCard';
 import NutrientPanel from '@/components/NutrientPanel';
@@ -235,6 +236,7 @@ function SettingsTab({
         <p className="muted small">Media tanah memakai smart valve, level tandon utama, pompa penyiraman, dan blower.</p>
       </div>}
       {isAdmin && device.growingMedium !== 'soil' && <HomeAssistantRelayCard key={`relays-${device.id}`} device={device} onSaved={onSaved} />}
+      {isAdmin && device.growingMedium !== 'soil' && <HomeAssistantNutrientsCard key={`nutrients-${device.id}`} device={device} onSaved={onSaved} />}
       {isAdmin && <HomeAssistantCard key={device.id} device={device} onSaved={onSaved} />}
       {isAdmin && <SmartMcbCard key={`mcb-${device.id}`} device={device} settingsOnly onSaved={onSaved} />}
       {isAdmin && <PanelAccessories key={`accessories-${device.id}`} device={device} settingsOnly onSaved={onSaved} />}
