@@ -12,7 +12,7 @@ import type { LogChannel, LogEntry, LogLevel, LogStats } from '@/lib/types';
 const CHANNELS: { id: LogChannel; label: string; hint: string }[] = [
   { id: 'system', label: 'Umum', hint: 'Log server: start, peringatan, error & request yang gagal.' },
   { id: 'mqtt', label: 'MQTT', hint: 'Lalu lintas broker mentah: login, connect, payload masuk, perintah keluar.' },
-  { id: 'ha', label: 'Home Assistant', hint: 'Request ke Home Assistant, nilai entity mentah & hasil sinkronisasi.' },
+  { id: 'ha', label: 'Home Assistant', hint: 'Otomatis blower/penyiraman dan perintah ON/OFF: hasil konfirmasi, alasan gagal, serta detail greenhouse. Log otomatis/perintah tetap tersimpan setelah server restart.' },
 ];
 
 const LEVELS: { id: LogLevel; label: string }[] = [
