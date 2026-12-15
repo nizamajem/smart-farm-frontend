@@ -105,7 +105,7 @@ export default function HomeAssistantCard({ device, onSaved }: { device: Device;
       {connected && (
         <>
           <div className="form-grid">
-            {METRICS.map((m) => {
+            {METRICS.filter(m => m.key !== 'soilMoisture' || device.growingMedium === 'soil').map((m) => {
               const value = map[m.key] ?? saved[m.key] ?? '';
               const s = entity(value);
               const unavailable = s && (s.state === 'unavailable' || s.state === 'unknown');
