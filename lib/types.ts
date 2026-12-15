@@ -95,7 +95,7 @@ export type HaMetric = 'waterTemperature' | 'temperature2' | 'temperature3' | 'h
 export type HaEntityMap = Partial<Record<HaMetric, string>>;
 export type HaRelayKey = 'relay1' | 'relay2' | 'relay3' | 'relay4';
 export type HaRelayMap = Partial<Record<HaRelayKey, string>>;
-export type HaNutrientMap = Partial<Record<'enabled' | 'targetPpm' | 'ppmMin' | 'ppmMax' | 'targetPh' | 'phMin' | 'phMax' | 'abRunSeconds' | 'settleSeconds', string>>;
+export type HaNutrientMap = Partial<Record<'enabled' | 'phEnabled' | 'targetPpm' | 'ppmMin' | 'ppmMax' | 'targetPh' | 'phMin' | 'phMax' | 'abRunSeconds' | 'settleSeconds' | 'phRunSeconds' | 'phSettleSeconds', string>>;
 export interface HaRelayStatus {
   relay: number;
   entityId: string | null;

@@ -14,6 +14,9 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
   const {user} = useAuth();
   const soil = device.growingMedium === 'soil';
   const [config,setConfig] = useState<Config>(normalized(device.accessories));
+  const [savedConfig,setSavedConfig] = useState<Config>(normalized(device.accessories));
+  const [saveFeedback,setSaveFeedback] = useState<{error:boolean;text:string}|null>(null);
+  const dirty = JSON.stringify(config) !== JSON.stringify(savedConfig);
   const [status,setStatus] = useState<AccessoryStatus|null>(null);
   const [entities,setEntities] = useState<HaState[]>([]);
   const [loadingEntities,setLoadingEntities] = useState(false);
@@ -21,7 +24,7 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
   const [busy,setBusy] = useState(false), [message,setMessage] = useState('');
   const generation = useRef(0), pending = useRef(false);
   useEffect(() => {
-    setConfig(normalized(device.accessories)); setStatus(null);setMessage('');setEntities([]);setLoadingEntities(false);++entityGeneration.current;
+    setConfig(normalized(device.accessories));setSavedConfig(normalized(device.accessories));setSaveFeedback(null); setStatus(null);setMessage('');setEntities([]);setLoadingEntities(false);++entityGeneration.current;
     async function load() {
       if (pending.current) return;
       const version = ++generation.current;
@@ -40,10 +43,29 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
     finally {pending.current=false;setBusy(false);}
   }
   async function save() {
-    pending.current=true; const version=++generation.current; setBusy(true);setMessage('');
-    try {const saved=await api.saveAccessories(device.id,config);const next=settingsOnly?null:await api.accessoryStatus(device.id);if(version===generation.current){setConfig(saved);setStatus(next);setMessage('Pengaturan tersimpan.');onSaved?.();}}
-    catch(e) {if(version===generation.current)setMessage((e as Error).message);}
+    if(pending.current) return;
+    pending.current=true; const version=++generation.current; setBusy(true);setSaveFeedback(null);
+    try {
+      const saved=normalized(await api.saveAccessories(device.id,config));
+      if(version===generation.current){
+        setConfig(saved);setSavedConfig(saved);
+        setSaveFeedback({error:false,text:'Pengaturan pompa, tirai, tandon, dan sensor tersimpan.'});
+        onSaved?.();
+      }
+      if(!settingsOnly){
+        try {const next=await api.accessoryStatus(device.id);if(version===generation.current)setStatus(next);}
+        catch {if(version===generation.current){setStatus(null);setMessage('Pengaturan tersimpan, tetapi status perangkat belum bisa dimuat.');}}
+      }
+    }
+    catch(e) {if(version===generation.current)setSaveFeedback({error:true,text:`Pengaturan belum tersimpan. ${(e as Error).message}`});}
     finally {pending.current=false;setBusy(false);}
+  }
+  function saveControls() {
+    return <div style={{marginTop:12}}>
+      <button type="button" className="btn primary" disabled={busy || !dirty} onClick={save}>{busy?'Menyimpan...':'Simpan pengaturan pompa & tandon'}</button>
+      {busy ? <p role="status">Menyimpan pengaturan...</p> : dirty && <p className="muted small">Ada perubahan yang belum disimpan.</p>}
+      {saveFeedback && (saveFeedback.error || !dirty) && <p role={saveFeedback.error?'alert':'status'} className={saveFeedback.error?'alert error':'alert success'}>{saveFeedback.text}</p>}
+    </div>;
   }
   async function refreshEntities() {
     const version=++entityGeneration.current;
@@ -71,7 +93,7 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
     <div className="farm-control-grid" style={{marginTop:12}}>{config.soils.map((s,i)=><article className="card" key={i} style={{padding:16}}><strong>{s.name}</strong><div>Kelembapan tanah: {value(status?.soils[i]?.moisture)}</div><div>Suhu tanah: {value(status?.soils[i]?.temperature)}</div></article>)}</div>
     </>}
     {message&&<p role="status">{message}</p>}
-    {settingsOnly&&user?.role==='admin'&&<details style={{marginTop:16}} onToggle={e=>{if(e.currentTarget.open)void refreshEntities();}}><summary>Pengaturan pompa, tirai, tandon, dan sensor tanah</summary><div className="simple-mix-form" style={{marginTop:12}}><button type="button" className="btn" disabled={busy||loadingEntities} onClick={refreshEntities}>{loadingEntities?'Memuat entity...':'Muat ulang entity Home Assistant'}</button>{config.plugs.map((p,i)=>soil && i!==0 ? null : <div key={i}><h4>{i===0?'Pompa Air Utama · Smart Plug 1':'Pompa Sirkulasi · Smart Plug 2'}</h4>{fields(p,[['entity','Entity ON/OFF']],next=>setConfig({...config,plugs:config.plugs.map((v,j)=>j===i?next:v)}))}</div>)}<h4>Katup Air Tandon · Smart Valve</h4>{fields(config.valve,[['entity','Entity ON/OFF Smart Valve']],valve=>setConfig({...config,valve}))}{!soil && <><h4>Tirai GH · Relay ESP</h4>{fields(config.curtain || {name:'Tirai GH'},[['entity','Entity relay ESP untuk buka/tutup tirai']],curtain=>setConfig({...config,curtain}))}
+    {settingsOnly&&user?.role==='admin'&&<details style={{marginTop:16}} onToggle={e=>{if(e.currentTarget.open)void refreshEntities();}}><summary>Pengaturan pompa, tirai, tandon, dan sensor tanah</summary><div className="simple-mix-form" style={{marginTop:12}}>{saveControls()}<button type="button" className="btn" disabled={busy||loadingEntities} onClick={refreshEntities}>{loadingEntities?'Memuat entity...':'Muat ulang entity Home Assistant'}</button>{config.plugs.map((p,i)=>soil && i!==0 ? null : <div key={i}><h4>{i===0?'Pompa Air Utama · Smart Plug 1':'Pompa Sirkulasi · Smart Plug 2'}</h4>{fields(p,[['entity','Entity ON/OFF']],next=>setConfig({...config,plugs:config.plugs.map((v,j)=>j===i?next:v)}))}</div>)}<h4>Katup Air Tandon · Smart Valve</h4>{fields(config.valve,[['entity','Entity ON/OFF Smart Valve']],valve=>setConfig({...config,valve}))}{!soil && <><h4>Tirai GH · Relay ESP</h4>{fields(config.curtain || {name:'Tirai GH'},[['entity','Entity relay ESP untuk buka/tutup tirai']],curtain=>setConfig({...config,curtain}))}
       <p className="muted">Tirai: ON = buka, OFF = tutup. Pilih relay tirai terpisah dari relay pompa nutrisi.</p></>}
       <h4>{soil?'Level Tandon Utama':'Cek Level Air - Tiga Tandon'}</h4>
       {config.tanks!.map((tank,i)=>{
@@ -84,6 +106,6 @@ export default function PanelAccessories({device,settingsOnly=false,onSaved}:{de
           {tank.mode==='calibrated'&&<><p className="hint">Gunakan satuan asli sensor. Untuk sensor jarak dari atas, nilai kosong bisa lebih besar daripada nilai penuh.</p>{(['emptyValue','fullValue'] as const).map(key=><label className="field" key={key}>{key==='emptyValue'?'Bacaan saat kosong (0%)':'Bacaan saat penuh (100%)'}<input disabled={busy} type="number" step="any" value={tank[key]??''} onChange={e=>update({[key]:e.target.value===''?undefined:Number(e.target.value)})}/></label>)}</>}
         </div>;
       })}
-{config.soils.map((s,i)=><div key={i}>{fields(s,[['moisture','Kelembapan tanah'],['temperature','Suhu tanah']],next=>setConfig({...config,soils:config.soils.map((v,j)=>j===i?next:v)}))}{config.soils.length>1&&<button className="btn" disabled={busy} onClick={()=>setConfig({...config,soils:config.soils.filter((_,j)=>j!==i)})}>Hapus {s.name}</button>}</div>)}<button className="btn" disabled={busy||config.soils.length>=32} onClick={()=>setConfig({...config,soils:[...config.soils,{name:`Soil Sensor ${config.soils.length+1}`}]})}>+ Soil Sensor</button><button className="btn" disabled={busy} onClick={save}>Simpan pengaturan</button></div></details>}
+{config.soils.map((s,i)=><div key={i}>{fields(s,[['moisture','Kelembapan tanah'],['temperature','Suhu tanah']],next=>setConfig({...config,soils:config.soils.map((v,j)=>j===i?next:v)}))}{config.soils.length>1&&<button className="btn" disabled={busy} onClick={()=>setConfig({...config,soils:config.soils.filter((_,j)=>j!==i)})}>Hapus {s.name}</button>}</div>)}<button className="btn" disabled={busy||config.soils.length>=32} onClick={()=>setConfig({...config,soils:[...config.soils,{name:`Soil Sensor ${config.soils.length+1}`}]})}>+ Soil Sensor</button>{saveControls()}</div></details>}
   </section>;
 }
