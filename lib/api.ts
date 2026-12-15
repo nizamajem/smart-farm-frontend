@@ -186,6 +186,9 @@ async function uploadRelease(
 }
 
 export const api = {
+  setHaIrrigation: (id:number,map:import('./types').HaIrrigationMap) => request<Device>(`/home-assistant/devices/${id}/irrigation`,{method:'PUT',body:JSON.stringify(map)}),
+  irrigationMode: (id:number) => request<{config:{enabled:boolean}}>(`/devices/${id}/irrigation/mode`),
+  setIrrigationMode: (id:number,enabled:boolean) => request<{config:{enabled:boolean}}>(`/devices/${id}/irrigation/mode`,{method:'PUT',body:JSON.stringify({enabled})}),
   irrigationAutomation: (id:number) => request<import('./types').IrrigationStatus>(`/devices/${id}/irrigation`),
   saveIrrigationAutomation: (id:number,config:import('./types').IrrigationConfig) => request<import('./types').IrrigationStatus>(`/devices/${id}/irrigation`,{method:'PUT',body:JSON.stringify(config)}),
   blowerAutomation: (id: number) => request<import('./types').BlowerStatus>(`/devices/${id}/blower`),

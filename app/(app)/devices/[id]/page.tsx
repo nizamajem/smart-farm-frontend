@@ -8,6 +8,8 @@ import SmartMcbCard from '@/components/SmartMcbCard';
 import PanelAccessories from '@/components/PanelAccessories';
 import HomeAssistantCard from '@/components/HomeAssistantCard';
 import HomeAssistantRelayCard from '@/components/HomeAssistantRelayCard';
+import HomeAssistantIrrigationCard from '@/components/HomeAssistantIrrigationCard';
+import IrrigationSettings from '@/components/IrrigationSettings';
 import HomeAssistantNutrientsCard from '@/components/HomeAssistantNutrientsCard';
 import LineChart from '@/components/LineChart';
 import MqttCard from '@/components/MqttCard';
@@ -25,8 +27,9 @@ import type { Device, HaRelayStatus, RelayCommand, SensorReading } from '@/lib/t
 
 
 const SOURCE_LABEL = { mqtt: 'MQTT', ha: 'Home Assistant', http: 'HTTP' } as const;
-type Tab = 'nutrients' | 'overview' | 'control' | 'settings';
+type Tab = 'irrigation' | 'nutrients' | 'overview' | 'control' | 'settings';
 const TABS: { id: Tab; label: string; Icon: typeof Gauge }[] = [
+  { id: 'irrigation', label: 'Penyiraman Otomatis', Icon: Gauge },
   { id: 'nutrients', label: 'Nutrisi & pH', Icon: Gauge },
   { id: 'overview', label: 'Ringkasan', Icon: Gauge },
   { id: 'control', label: 'Kontrol', Icon: Power },
@@ -43,7 +46,7 @@ export default function DeviceDetailPage() {
   const [commands, setCommands] = useState<RelayCommand[]>([]);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('nutrients');
-  const activeTab = device?.growingMedium === 'soil' && tab === 'nutrients' ? 'control' : tab;
+  const activeTab = device?.growingMedium === 'soil' && tab === 'nutrients' ? 'irrigation' : device?.growingMedium !== 'soil' && tab === 'irrigation' ? 'nutrients' : tab;
   const [relayStates, setRelayStates] = useState<HaRelayStatus[]>([]);
   const [relayError, setRelayError] = useState('');
   const relayMap = JSON.stringify(device?.haRelays || {});
@@ -111,7 +114,7 @@ export default function DeviceDetailPage() {
       {error && <div className="alert error" style={{ marginBottom: 16 }}>{error}</div>}
 
       <div className="tabs" role="tablist">
-        {TABS.filter(t => device.growingMedium !== 'soil' || t.id !== 'nutrients').map(({ id: t, label, Icon }) => (
+        {TABS.filter(t => device.growingMedium === 'soil' ? t.id !== 'nutrients' : t.id !== 'irrigation').map(({ id: t, label, Icon }) => (
           <button key={t} role="tab" aria-selected={activeTab === t} className={activeTab === t ? 'active' : ''} onClick={() => setTab(t)}>
             <Icon size={16} />
             {label}
@@ -119,6 +122,7 @@ export default function DeviceDetailPage() {
         ))}
       </div>
 
+      {activeTab === 'irrigation' && <IrrigationSettings deviceId={device.id} />}
       {activeTab === 'nutrients' && <NutrientPanel key={device.id} device={device} commands={commands} relayStates={relayStates} onSettings={() => setTab('settings')} onControl={() => setTab('control')} />}
 
       {activeTab === 'overview' && (
@@ -239,6 +243,7 @@ function SettingsTab({
       {isAdmin && device.growingMedium !== 'soil' && <HomeAssistantNutrientsCard key={`nutrients-${device.id}`} device={device} onSaved={onSaved} />}
       {isAdmin && <HomeAssistantCard key={device.id} device={device} onSaved={onSaved} />}
       {isAdmin && <SmartMcbCard key={`mcb-${device.id}`} device={device} settingsOnly onSaved={onSaved} />}
+      {isAdmin && device.growingMedium === 'soil' && <HomeAssistantIrrigationCard key={`irrigation-${device.id}`} device={device} onSaved={onSaved} />}
       {isAdmin && <PanelAccessories key={`accessories-${device.id}`} device={device} settingsOnly onSaved={onSaved} />}
       <MqttCard deviceId={device.id} />
 

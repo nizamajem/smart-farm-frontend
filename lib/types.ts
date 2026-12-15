@@ -49,11 +49,12 @@ export interface SensorReading {
 export interface AccessoryMapping { name: string; entity?: string; status?: string; depth?: string; moisture?: string; temperature?: string }
 export interface TankMapping { key: 'main' | 'a' | 'b'; entity: string; mode: 'percent' | 'calibrated'; emptyValue?: number; fullValue?: number }
 export interface TankStatus extends AccessoryValue { key: 'main' | 'a' | 'b'; name: string; percent: number | null }
-export interface PanelAccessories { curtain?: AccessoryMapping; tanks?: TankMapping[]; plugs: AccessoryMapping[]; valve: AccessoryMapping; level: AccessoryMapping; soils: AccessoryMapping[] }
+export interface PanelAccessories { irrigationValve?: AccessoryMapping; curtain?: AccessoryMapping; tanks?: TankMapping[]; plugs: AccessoryMapping[]; valve: AccessoryMapping; level: AccessoryMapping; soils: AccessoryMapping[] }
 export interface AccessoryValue { entityId: string | null; state: string | null; value: number | null; unit: string | null; updatedAt: string | null }
-export interface AccessoryStatus { growingMedium?: 'hydroponic' | 'soil'; curtain?: AccessoryValue & {key:string;name:string}; tanks?: TankStatus[]; plugs: (AccessoryValue & {key:string;name:string})[]; valve: AccessoryValue & {key:string;name:string}; level: {name:string;status:AccessoryValue;depth:AccessoryValue}; soils: {name:string;moisture:AccessoryValue;temperature:AccessoryValue}[] }
+export interface AccessoryStatus { growingMedium?: 'hydroponic' | 'soil'; irrigationValve?: AccessoryValue & {key:string;name:string}; curtain?: AccessoryValue & {key:string;name:string}; tanks?: TankStatus[]; plugs: (AccessoryValue & {key:string;name:string})[]; valve: AccessoryValue & {key:string;name:string}; level: {name:string;status:AccessoryValue;depth:AccessoryValue}; soils: {name:string;moisture:AccessoryValue;temperature:AccessoryValue}[] }
 
 export interface Device {
+  haIrrigation?: HaIrrigationMap | null;
   haNutrients?: HaNutrientMap | null;
   growingMedium?: 'hydroponic' | 'soil';
   accessories?: PanelAccessories | null;
@@ -78,7 +79,8 @@ export interface IrrigationConfig {
   timeZone: 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura';
   sessions: {start:string;durationMinutes:number}[];
 }
-export interface IrrigationStatus {config:IrrigationConfig;state:{message:string;state?:string;checkedAt?:string;stopPending?:boolean}}
+export type HaIrrigationMap = Partial<Record<'enabled'|'durationMinutes'|'start1'|'start2',string>>;
+export interface IrrigationStatus {source?:'backend'|'home_assistant';config:IrrigationConfig;state:{message:string;state?:string;checkedAt?:string;stopPending?:boolean}}
 
 export interface RelayCommand {
   id: number;
